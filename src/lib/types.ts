@@ -1,0 +1,79 @@
+import type { CustomField } from '../../supabase/functions/_shared/adRules.ts'
+export type { CustomField }
+
+export type MediaType = 'image' | 'video'
+
+/** What the billboard needs to render an advertisement. */
+export interface BillboardAd {
+  id: string
+  title: string
+  description: string
+  media_type: MediaType
+  media_url: string | null
+  poster_url: string | null
+  custom_fields: CustomField[]
+  cta_text: string
+  website_url: string | null
+  contact_info: string | null
+  info_display_seconds: number
+  published_at?: string | null
+}
+
+export interface LiveBillboard {
+  updated_at: string
+  version: number
+  server_now: string
+  advertisement: BillboardAd | null
+}
+
+export interface PublicSettings {
+  price_bdt: number
+  payment_mode: 'manual' | 'bkash_api'
+  bkash_number: string | null
+  bkash_account_type: 'personal' | 'merchant' | 'agent'
+  max_image_mb: number
+  max_video_mb: number
+  max_video_seconds: number
+  min_video_seconds: number
+  default_info_seconds: number
+  submissions_open: boolean
+}
+
+export const DEFAULT_SETTINGS: PublicSettings = {
+  price_bdt: 20,
+  payment_mode: 'manual',
+  bkash_number: null,
+  bkash_account_type: 'personal',
+  max_image_mb: 8,
+  max_video_mb: 40,
+  max_video_seconds: 60,
+  min_video_seconds: 3,
+  default_info_seconds: 6,
+  submissions_open: true,
+}
+
+export type AdStatus =
+  | 'awaiting_media'
+  | 'pending_payment'
+  | 'pending_review'
+  | 'published'
+  | 'superseded'
+  | 'rejected'
+  | 'removed'
+
+export interface SubmissionStatus {
+  id: string
+  title: string
+  status: AdStatus
+  reference_code: string
+  moderation_note: string | null
+  created_at: string
+  published_at: string | null
+  payment: null | {
+    status: 'pending' | 'verified' | 'rejected' | 'failed'
+    provider: 'bkash_manual' | 'bkash_api'
+    transaction_id: string | null
+    created_at: string
+    verified_at: string | null
+  }
+}

@@ -1,0 +1,24 @@
+import { PencilIcon } from './icons'
+
+/** Persistent floating call-to-action, bottom-right. */
+export function EditButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group fixed z-30 flex items-center gap-2.5 rounded-full px-5 py-3.5 text-[0.8rem] font-extrabold tracking-[0.16em] text-[#1d0c02] transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0 animate-glow sm:px-6 sm:py-4 sm:text-[0.85rem]"
+      style={{
+        right: 'max(1rem, env(safe-area-inset-right))',
+        bottom: 'max(1rem, env(safe-area-inset-bottom))',
+        background: 'linear-gradient(135deg, #ffd08c 0%, #ff9a2e 48%, #f26a0c 100%)',
+      }}
+      aria-label="Edit banner — put your advertisement on the billboard for 20 taka"
+    >
+      <span className="grid h-7 w-7 place-items-center rounded-full bg-black/15 transition-transform duration-300 group-hover:rotate-[-12deg]">
+        <PencilIcon width={15} height={15} strokeWidth={2.4} />
+      </span>
+      EDIT BANNER
+      <span className="hidden rounded-full bg-black/15 px-2 py-0.5 text-[0.7rem] tracking-normal sm:inline">৳20</span>
+    </button>
+  )
+}

@@ -1,0 +1,420 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { usePresenter } from '../../hooks/usePresenter'
+import type { BillboardContent } from '../../billboard/constants'
+import type { TimerSource } from '../../scene/Billboard3D'
+import { prefersReducedMotion, webglAvailable } from '../../scene/quality'
+import { LIMITS, validateContent, validateMedia, type FieldErrors } from '../../../supabase/functions/_shared/adRules.ts'
+import {
+  ApiError,
+  createSubmission,
+  finalizeSubmission,
+  loadStoredSubmissions,
+  storeSubmission,
+  uploadToSignedUrl,
+  type PaymentInstructions,
+} from '../../lib/api'
+import { BACKEND_CONFIGURED } from '../../lib/env'
+import type { PublicSettings } from '../../lib/types'
+import { CheckIcon, CloseIcon } from '../icons'
+import { FieldsEditor, newField, type EditableField } from './FieldsEditor'
+import { MediaPicker } from './MediaPicker'
+import { PaymentStep } from './PaymentStep'
+import { PreviewPane } from './PreviewPane'
+import { releaseMedia, type ProbedMedia } from './mediaProbe'
+
+type Step = 'compose' | 'uploading' | 'payment' | 'submitted' | 'resuming'
+
+interface FormState {
+  title: string
+  description: string
+  fields: EditableField[]
+  cta: string
+  website: string
+  contact: string
+  infoSeconds: number
+}
+
+function Counter({ value, max }: { value: string; max: number }) {
+  const n = [...value].length
+  return <span className={`text-xs tabular-nums ${n > max ? 'text-rose-300' : 'text-white/35'}`}>{n}/{max}</span>
+}
+
+export default function EditorPanel({
+  settings,
+  resumeId,
+  onClose,
+  onSubmitted,
+}: {
+  settings: PublicSettings
+  resumeId: string | null
+  onClose: () => void
+  onSubmitted: () => void
+}) {
+  const reducedMotion = useMemo(prefersReducedMotion, [])
+  const canUse3D = useMemo(webglAvailable, [])
+  const presenter = usePresenter(reducedMotion)
+
+  // The preview timer starts at 00 — as the real one will at publication.
+  const openedAt = useMemo(() => new Date().toISOString(), [])
+  const timer = useRef<TimerSource>({ updatedAt: openedAt, connected: true })
+
+  const [form, setForm] = useState<FormState>({
+    title: '',
+    description: '',
+    fields: [newField()],
+    cta: '',
+    website: '',
+    contact: '',
+    infoSeconds: settings.default_info_seconds,
+  })
+  const [media, setMedia] = useState<ProbedMedia | null>(null)
+  const [errors, setErrors] = useState<FieldErrors>({})
+  const [step, setStep] = useState<Step>(resumeId ? 'resuming' : 'compose')
+  const [progress, setProgress] = useState(0)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submission, setSubmission] = useState<{ id: string; token: string; info: PaymentInstructions } | null>(null)
+  const abort = useRef<AbortController | null>(null)
+
+  const mediaRef = useRef(media)
+  mediaRef.current = media
+  useEffect(() => () => releaseMedia(mediaRef.current), [])
+
+  // ---- live preview --------------------------------------------------------
+  const content: BillboardContent = useMemo(
+    () => ({
+      key: media ? `preview:${media.url}` : 'preview:none',
+      title: form.title.trim() || 'Your headline here',
+      description: form.description.trim() || (media ? '' : 'Describe your offer in a sentence or two. This text reveals with a cinematic animation.'),
+      custom_fields: form.fields
+        .filter((f) => f.label.trim() || f.value.trim())
+        .map((f) => ({ label: f.label.trim() || 'Label', value: f.value.trim() || 'Value' })),
+      cta_text: form.cta.trim(),
+      website_url: form.website.trim() ? (/^https?:\/\//i.test(form.website.trim()) ? form.website.trim() : `https://${form.website.trim()}`) : null,
+      contact_info: form.contact.trim() || null,
+      info_display_seconds: form.infoSeconds,
+      media: media ? { type: media.kind, url: media.url, posterUrl: media.posterUrl } : null,
+    }),
+    [form, media],
+  )
+  useEffect(() => {
+    presenter?.setContent(content)
+  }, [presenter, content])
+
+  // ---- resume a saved submission -------------------------------------------
+  useEffect(() => {
+    if (!resumeId) return
+    const saved = loadStoredSubmissions().find((s) => s.id === resumeId)
+    if (!saved) {
+      setStep('compose')
+      return
+    }
+    finalizeSubmission(saved.id, saved.token)
+      .then((info) => {
+        setSubmission({ id: saved.id, token: saved.token, info })
+        setStep('payment')
+      })
+      .catch((e) => {
+        setSubmitError(e instanceof ApiError ? e.message : 'Could not load the submission.')
+        setStep('compose')
+      })
+  }, [resumeId])
+
+  // ---- close on Escape --------------------------------------------------------
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && step !== 'uploading') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, step])
+
+  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }))
+
+  const submit = async () => {
+    setSubmitError(null)
+    const { value, errors: errs } = validateContent(
+      {
+        title: form.title,
+        description: form.description,
+        custom_fields: form.fields.map(({ label, value }) => ({ label, value })),
+        cta_text: form.cta,
+        website_url: form.website,
+        contact_info: form.contact,
+        info_display_seconds: form.infoSeconds,
+      },
+      settings.default_info_seconds,
+    )
+    if (!media) errs.media = 'Add an image or a video.'
+    else {
+      const m = validateMedia({ mime: media.mime, bytes: media.bytes, duration_s: media.duration }, settings)
+      if (m) errs.media = m
+    }
+    setErrors(errs)
+    if (Object.keys(errs).length) {
+      setSubmitError('Please fix the highlighted fields.')
+      return
+    }
+    if (!BACKEND_CONFIGURED) {
+      setSubmitError('This deployment is not connected to the VICEBOARD backend yet, so submissions are disabled.')
+      return
+    }
+    if (!settings.submissions_open) {
+      setSubmitError('Submissions are temporarily closed. Please try again later.')
+      return
+    }
+
+    setStep('uploading')
+    setProgress(0)
+    abort.current = new AbortController()
+    try {
+      const created = await createSubmission(value, {
+        mime: media!.mime,
+        bytes: media!.bytes,
+        duration_s: media!.duration,
+        width: media!.width,
+        height: media!.height,
+      })
+      const posterShare = media!.poster ? 0.08 : 0
+      await uploadToSignedUrl(
+        created.uploads.bucket,
+        created.uploads.media,
+        media!.file,
+        (f) => setProgress(f * (1 - posterShare) * 0.96),
+        abort.current.signal,
+      )
+      if (created.uploads.poster && media!.poster) {
+        await uploadToSignedUrl(
+          created.uploads.bucket,
+          created.uploads.poster,
+          media!.poster,
+          (f) => setProgress((1 - posterShare) * 0.96 + f * posterShare * 0.96),
+          abort.current.signal,
+        )
+      }
+      const info = await finalizeSubmission(created.advertisement_id, created.submission_token)
+      setProgress(1)
+      storeSubmission({
+        id: created.advertisement_id,
+        token: created.submission_token,
+        reference: created.reference_code,
+        title: value.title,
+        created_at: new Date().toISOString(),
+      })
+      onSubmitted()
+      setSubmission({ id: created.advertisement_id, token: created.submission_token, info })
+      setStep('payment')
+    } catch (e) {
+      const err = e instanceof ApiError ? e : new ApiError('Something went wrong. Please try again.')
+      if (err.details) setErrors(err.details)
+      setSubmitError(err.message)
+      setStep('compose')
+    }
+  }
+
+  const steps = [
+    { key: 'compose', label: 'Design' },
+    { key: 'payment', label: 'Pay ৳20' },
+    { key: 'submitted', label: 'Review' },
+  ]
+  const activeIndex = step === 'submitted' ? 2 : step === 'payment' ? 1 : 0
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink-950/75 backdrop-blur-sm sm:p-4 lg:p-6" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+      <div className="glass flex h-full w-full max-w-[1480px] flex-col overflow-hidden animate-rise sm:rounded-3xl">
+        {/* header */}
+        <div className="flex items-center gap-4 border-b border-white/8 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="min-w-0 flex-1">
+            <h2 id="editor-title" className="font-display text-xl tracking-[0.04em] text-white sm:text-2xl">
+              Create your billboard ad
+            </h2>
+          </div>
+          <ol className="hidden items-center gap-2 md:flex" aria-label="Progress">
+            {steps.map((s, i) => (
+              <li key={s.key} className="flex items-center gap-2">
+                <span
+                  className={`grid h-6 w-6 place-items-center rounded-full text-[0.7rem] font-extrabold ${
+                    i < activeIndex ? 'bg-emerald-400/90 text-black' : i === activeIndex ? 'bg-ember-400 text-black' : 'bg-white/10 text-white/50'
+                  }`}
+                >
+                  {i < activeIndex ? <CheckIcon width={12} height={12} strokeWidth={3} /> : i + 1}
+                </span>
+                <span className={`text-xs font-bold ${i === activeIndex ? 'text-white' : 'text-white/45'}`}>{s.label}</span>
+                {i < steps.length - 1 && <span className="mx-1 h-px w-6 bg-white/15" />}
+              </li>
+            ))}
+          </ol>
+          <button
+            onClick={onClose}
+            disabled={step === 'uploading'}
+            className="grid h-10 w-10 place-items-center rounded-full text-white/65 hover:bg-white/10 hover:text-white disabled:opacity-30"
+            aria-label="Close editor"
+          >
+            <CloseIcon />
+          </button>
+        </div>
+
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1.45fr)_minmax(380px,1fr)] lg:grid-rows-1">
+          {/* preview */}
+          <section className="border-b border-white/8 p-3 sm:p-5 lg:border-b-0 lg:border-r" aria-label="Live preview">
+            {presenter && <PreviewPane presenter={presenter} timer={timer} canUse3D={canUse3D} />}
+          </section>
+
+          {/* form / steps */}
+          <section className="min-h-0 overflow-y-auto px-4 py-5 sm:px-6">
+            {(step === 'compose' || step === 'uploading') && (
+              <form
+                className="space-y-5"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void submit()
+                }}
+              >
+                <fieldset disabled={step === 'uploading'} className="space-y-5">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="label" htmlFor="ad-title">Advertisement title *</label>
+                      <Counter value={form.title} max={LIMITS.titleMax} />
+                    </div>
+                    <input
+                      id="ad-title"
+                      className="field text-base font-bold"
+                      placeholder="e.g. Grand Opening — Dhanmondi"
+                      value={form.title}
+                      maxLength={LIMITS.titleMax + 10}
+                      onChange={(e) => set('title', e.target.value)}
+                      aria-invalid={!!errors.title}
+                    />
+                    {errors.title && <p className="mt-1 text-xs text-rose-300">{errors.title}</p>}
+                  </div>
+
+                  <MediaPicker media={media} onChange={(m) => { releaseMedia(media); setMedia(m) }} settings={settings} error={errors.media} />
+
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="label" htmlFor="ad-desc">Description</label>
+                      <Counter value={form.description} max={LIMITS.descriptionMax} />
+                    </div>
+                    <textarea
+                      id="ad-desc"
+                      rows={3}
+                      className="field resize-none"
+                      placeholder="What makes your offer worth a look?"
+                      value={form.description}
+                      maxLength={LIMITS.descriptionMax + 20}
+                      onChange={(e) => set('description', e.target.value)}
+                      aria-invalid={!!errors.description}
+                    />
+                    {errors.description && <p className="mt-1 text-xs text-rose-300">{errors.description}</p>}
+                  </div>
+
+                  <FieldsEditor fields={form.fields} onChange={(f) => set('fields', f)} errors={errors} />
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="label" htmlFor="ad-cta">CTA text</label>
+                        <Counter value={form.cta} max={LIMITS.ctaMax} />
+                      </div>
+                      <input id="ad-cta" className="field" placeholder="e.g. Order now" value={form.cta} maxLength={LIMITS.ctaMax + 5} onChange={(e) => set('cta', e.target.value)} aria-invalid={!!errors.cta_text} />
+                      {errors.cta_text && <p className="mt-1 text-xs text-rose-300">{errors.cta_text}</p>}
+                    </div>
+                    <div>
+                      <label className="label" htmlFor="ad-url">Website URL</label>
+                      <input id="ad-url" className="field" placeholder="example.com" inputMode="url" value={form.website} maxLength={LIMITS.websiteMax} onChange={(e) => set('website', e.target.value)} aria-invalid={!!errors.website_url} />
+                      {errors.website_url && <p className="mt-1 text-xs text-rose-300">{errors.website_url}</p>}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="label" htmlFor="ad-contact">Contact information (optional)</label>
+                      <Counter value={form.contact} max={LIMITS.contactMax} />
+                    </div>
+                    <input id="ad-contact" className="field" placeholder="e.g. 01XXXXXXXXX · hello@example.com" value={form.contact} maxLength={LIMITS.contactMax + 5} onChange={(e) => set('contact', e.target.value)} aria-invalid={!!errors.contact_info} />
+                    {errors.contact_info && <p className="mt-1 text-xs text-rose-300">{errors.contact_info}</p>}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="label" htmlFor="ad-info">Information screen duration</label>
+                      <span className="text-xs font-bold tabular-nums text-ember-300">{form.infoSeconds}s</span>
+                    </div>
+                    <input
+                      id="ad-info"
+                      type="range"
+                      min={LIMITS.infoSecondsMin}
+                      max={LIMITS.infoSecondsMax}
+                      value={form.infoSeconds}
+                      onChange={(e) => set('infoSeconds', Number(e.target.value))}
+                      className="w-full accent-[#ff9a2e]"
+                    />
+                    <p className="mt-1 text-xs text-white/40">How long the title, details and CTA stay on screen after each video loop or image reveal.</p>
+                  </div>
+                </fieldset>
+
+                {submitError && (
+                  <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm text-rose-200" role="alert">
+                    {submitError}
+                  </p>
+                )}
+
+                {step === 'uploading' ? (
+                  <div className="space-y-2" aria-live="polite">
+                    <div className="flex justify-between text-xs font-bold text-white/70">
+                      <span>Uploading securely…</span>
+                      <span className="tabular-nums">{Math.round(progress * 100)}%</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                      <div className="h-full rounded-full bg-gradient-to-r from-ember-300 to-ember-500 transition-[width] duration-200" style={{ width: `${progress * 100}%` }} />
+                    </div>
+                    <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => abort.current?.abort()}>
+                      Cancel upload
+                    </button>
+                  </div>
+                ) : (
+                  <div className="sticky -bottom-5 -mx-4 -mb-5 border-t border-white/8 bg-ink-900/90 px-4 py-4 backdrop-blur sm:-mx-6 sm:px-6">
+                    <button type="submit" className="btn-primary w-full !py-3.5">
+                      Continue to payment · ৳{settings.price_bdt}
+                    </button>
+                    <p className="mt-2 text-center text-[0.7rem] text-white/40">
+                      Your ad is reviewed before it goes live. Pending ads never replace the live billboard.
+                    </p>
+                  </div>
+                )}
+              </form>
+            )}
+
+            {step === 'resuming' && <p className="text-sm text-white/60">Loading your submission…</p>}
+
+            {step === 'payment' && submission && (
+              <div className="space-y-4">
+                <div>
+                  <p className="text-[0.7rem] font-extrabold uppercase tracking-[0.2em] text-ember-300">Step 2</p>
+                  <h3 className="mt-1 text-xl font-extrabold text-white">Pay with bKash</h3>
+                  <p className="mt-1 text-sm text-white/55">Your design is uploaded and saved. Complete the payment to send it for review.</p>
+                </div>
+                <PaymentStep adId={submission.id} token={submission.token} info={submission.info} onPaid={() => setStep('submitted')} />
+              </div>
+            )}
+
+            {step === 'submitted' && submission && (
+              <div className="space-y-4 py-4 text-center">
+                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-400/15 text-emerald-300">
+                  <CheckIcon width={26} height={26} />
+                </div>
+                <h3 className="text-2xl font-extrabold text-white">Submitted for verification</h3>
+                <p className="mx-auto max-w-sm text-sm text-white/60">
+                  We are verifying your bKash payment and reviewing the content. Once approved, your ad replaces the current one for
+                  every visitor and the timer restarts at 00.
+                </p>
+                <p className="font-mono text-ember-300">Reference {submission.info.reference_code}</p>
+                <p className="text-xs text-white/40">Track it any time from “My submissions” at the top right.</p>
+                <button className="btn-primary" onClick={onClose}>Back to the city</button>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}

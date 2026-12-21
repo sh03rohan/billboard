@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react'
+import { ApiError, fetchSubmissionStatus, forgetSubmission, loadStoredSubmissions, type StoredSubmission } from '../lib/api'
+import type { SubmissionStatus } from '../lib/types'
+import { CloseIcon } from './icons'
+
+const LABELS: Record<string, { text: string; tone: string }> = {
+  awaiting_media: { text: 'Upload incomplete', tone: 'bg-white/10 text-white/70' },
+  pending_payment: { text: 'Awaiting payment', tone: 'bg-ember-400/20 text-ember-300' },
+  pending_review: { text: 'In review', tone: 'bg-neon-violet/20 text-[#c9adff]' },
+  published: { text: 'Live now', tone: 'bg-emerald-400/20 text-emerald-300' },
+  superseded: { text: 'Was live · replaced', tone: 'bg-white/10 text-white/60' },
+  rejected: { text: 'Rejected', tone: 'bg-rose-500/20 text-rose-300' },
+  removed: { text: 'Removed', tone: 'bg-rose-500/20 text-rose-300' },
+}
+
+export default function SubmissionsPanel({ onClose, onResume }: { onClose: () => void; onResume: (id: string) => void }) {
+  const [items, setItems] = useState<StoredSubmission[]>(loadStoredSubmissions)
+  const [status, setStatus] = useState<Record<string, SubmissionStatus | { error: string }>>({})
+
+  useEffect(() => {
+    items.forEach((s) => {
+      fetchSubmissionStatus(s.id, s.token)
+        .then((r) => setStatus((m) => ({ ...m, [s.id]: r })))
+        .catch((e) => setStatus((m) => ({ ...m, [s.id]: { error: e instanceof ApiError ? e.message : 'Unavailable' } })))
+    })
+  }, [items])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-ink-950/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="subs-title" onClick={onClose}>
+      <div className="glass h-full w-full max-w-md overflow-y-auto p-5 animate-rise sm:m-4 sm:h-auto sm:max-h-[calc(100%-2rem)] sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="subs-title" className="font-display text-2xl tracking-wide">My submissions</h2>
+          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white" aria-label="Close">
+            <CloseIcon />
+          </button>
+        </div>
+        <p className="mb-4 text-xs text-white/45">Saved on this device only. Keep this browser to track or finish your submissions.</p>
+        {items.length === 0 && <p className="text-sm text-white/60">No submissions yet.</p>}
+        <ul className="space-y-3">
+          {items.map((s) => {
+            const st = status[s.id]
+            const ok = st && !('error' in st) ? st : null
+            const label = ok ? LABELS[ok.status] : null
+            return (
+              <li key={s.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-white">{s.title}</p>
+                    <p className="font-mono text-xs text-white/45">
+                      {s.reference} · {new Date(s.created_at).toLocaleDateString()}
+                    </p>
+                  </div>
+                  {label ? (
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[0.68rem] font-extrabold uppercase tracking-wider ${label.tone}`}>{label.text}</span>
+                  ) : (
+                    <span className="text-xs text-white/40">{st && 'error' in st ? st.error : 'Checking…'}</span>
+                  )}
+                </div>
+                {ok?.payment && (
+                  <p className="mt-2 text-xs text-white/55">
+                    Payment {ok.payment.status}
+                    {ok.payment.transaction_id ? ` · TrxID ${ok.payment.transaction_id}` : ''}
+                  </p>
+                )}
+                {ok?.moderation_note && <p className="mt-2 text-xs text-rose-200/80">Note: {ok.moderation_note}</p>}
+                <div className="mt-3 flex gap-2">
+                  {ok?.status === 'pending_payment' && (
+                    <button className="btn-primary !py-1.5 text-xs" onClick={() => onResume(s.id)}>
+                      {ok.payment?.status === 'rejected' || ok.payment?.status === 'failed' ? 'Retry payment' : 'Pay now'}
+                    </button>
+                  )}
+                  <button
+                    className="btn-ghost !py-1.5 text-xs"
+                    onClick={() => {
+                      forgetSubmission(s.id)
+                      setItems(loadStoredSubmissions())
+                    }}
+                  >
+                    Forget
+                  </button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </div>
+  )
+}

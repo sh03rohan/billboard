@@ -1,0 +1,87 @@
+import type { LiveStatus } from '../hooks/useLiveBillboard'
+import { ListIcon, RecenterIcon } from './icons'
+
+export function Hud({
+  status,
+  connected,
+  showHint,
+  onRecenter,
+  hasSubmissions,
+  onOpenSubmissions,
+  hidden,
+  webgl,
+}: {
+  status: LiveStatus
+  connected: boolean
+  showHint: boolean
+  onRecenter: () => void
+  hasSubmissions: boolean
+  onOpenSubmissions: () => void
+  hidden: boolean
+  webgl: boolean
+}) {
+  const statusLabel =
+    status === 'unconfigured'
+      ? 'Offline preview'
+      : status === 'error'
+        ? 'Reconnecting'
+        : status === 'loading'
+          ? 'Connecting'
+          : connected
+            ? 'Live'
+            : 'Syncing'
+  const dot =
+    status === 'live' && connected ? 'bg-[#ff3b3b] shadow-[0_0_10px_#ff3b3b]' : status === 'unconfigured' ? 'bg-white/40' : 'bg-ember-400'
+
+  return (
+    <div className={`pointer-events-none fixed inset-0 z-20 transition-opacity duration-300 ${hidden ? 'opacity-0' : 'opacity-100'}`}>
+      {/* brand */}
+      <header
+        className="absolute left-0 top-0 flex items-start gap-3 p-4 sm:p-6"
+        style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}
+      >
+        <div>
+          <h1 className="font-display text-[1.65rem] leading-none tracking-[0.06em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-[2rem]">
+            VICE<span className="bg-gradient-to-r from-ember-300 via-ember-500 to-neon-pink bg-clip-text text-transparent">BOARD</span>
+          </h1>
+          <p className="mt-1.5 hidden text-[0.7rem] font-bold uppercase tracking-[0.22em] text-white/60 drop-shadow sm:block">
+            Your 20 Taka. Your Moment. Your Billboard.
+          </p>
+        </div>
+      </header>
+
+      {/* status + submissions */}
+      <div
+        className="pointer-events-auto absolute right-0 top-0 flex items-center gap-2 p-4 sm:p-6"
+        style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}
+      >
+        {hasSubmissions && (
+          <button onClick={onOpenSubmissions} className="glass flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold text-white/85 hover:text-white">
+            <ListIcon width={14} height={14} /> <span className="hidden sm:inline">My submissions</span>
+          </button>
+        )}
+        <div className="glass flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.7rem] font-extrabold uppercase tracking-[0.18em] text-white/80" role="status">
+          <span className={`h-2 w-2 rounded-full ${dot} ${status === 'live' && connected ? 'animate-pulse' : ''}`} />
+          {statusLabel}
+        </div>
+      </div>
+
+      {/* bottom-left controls */}
+      {webgl && (
+        <div
+          className="pointer-events-auto absolute bottom-0 left-0 flex items-center gap-3 p-4 sm:p-6"
+          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+        >
+          <button onClick={onRecenter} className="glass grid h-11 w-11 place-items-center rounded-full text-white/80 hover:text-white" aria-label="Recenter view on the billboard" title="Recenter view">
+            <RecenterIcon />
+          </button>
+          <p
+            className={`hidden text-xs font-semibold text-white/60 transition-opacity duration-700 sm:block ${showHint ? 'opacity-100' : 'opacity-0'}`}
+          >
+            Drag to look around · Scroll to zoom
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}

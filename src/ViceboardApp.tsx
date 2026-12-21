@@ -1,0 +1,172 @@
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePresenter } from './hooks/usePresenter'
+import { adToContent, houseContent } from './billboard/content'
+import type { TimerSource } from './scene/Billboard3D'
+import { detectTier, prefersReducedMotion, qualitySettings, webglAvailable } from './scene/quality'
+import { useLiveBillboard } from './hooks/useLiveBillboard'
+import { fetchPublicSettings, loadStoredSubmissions } from './lib/api'
+import { DEFAULT_SETTINGS, type PublicSettings } from './lib/types'
+import { BACKEND_CONFIGURED } from './lib/env'
+import { Hud } from './ui/Hud'
+import { EditButton } from './ui/EditButton'
+import { SceneLoader } from './ui/SceneLoader'
+import { PaymentReturnBanner } from './ui/PaymentReturnBanner'
+import { FlatBillboard } from './ui/FlatBillboard'
+import { AccessibleBillboard } from './ui/AccessibleBillboard'
+import { displayDomain } from './billboard/overlayPainter'
+import { ExternalIcon, CloseIcon } from './ui/icons'
+
+const CityScene = lazy(() => import('./scene/CityScene').then((m) => ({ default: m.CityScene })))
+const EditorPanel = lazy(() => import('./ui/editor/EditorPanel'))
+const SubmissionsPanel = lazy(() => import('./ui/SubmissionsPanel'))
+
+export function ViceboardApp() {
+  const reducedMotion = useMemo(prefersReducedMotion, [])
+  const quality = useMemo(() => qualitySettings(detectTier()), [])
+  const hasWebGL = useMemo(webglAvailable, [])
+  const presenter = usePresenter(reducedMotion)
+
+  const { live, status, connected } = useLiveBillboard()
+  const [settings, setSettings] = useState<PublicSettings>(DEFAULT_SETTINGS)
+  useEffect(() => {
+    fetchPublicSettings().then(setSettings)
+  }, [])
+
+  // Timer source is a ref so the 1 Hz timer never re-renders React.
+  const timer = useRef<TimerSource>({ updatedAt: null, connected: false })
+  useEffect(() => {
+    timer.current.updatedAt = live?.updated_at ?? null
+    timer.current.connected = connected
+  }, [live?.updated_at, connected])
+
+  // Push live content into the billboard presenter.
+  useEffect(() => {
+    if (status === 'loading' || !presenter) return
+    const ad = live?.advertisement
+    presenter.setContent(ad ? adToContent(ad) : houseContent(settings.price_bdt, BACKEND_CONFIGURED && status !== 'error'))
+  }, [live, status, presenter, settings.price_bdt])
+
+  const [editorOpen, setEditorOpen] = useState(false)
+  const [resumeId, setResumeId] = useState<string | null>(null)
+  const [submissionsOpen, setSubmissionsOpen] = useState(false)
+  const [resetSignal, setResetSignal] = useState(0)
+  const [interacted, setInteracted] = useState(false)
+  const [sceneReady, setSceneReady] = useState(!hasWebGL)
+  const [visitChip, setVisitChip] = useState(false)
+  const [hasSubmissions, setHasSubmissions] = useState(() => loadStoredSubmissions().length > 0)
+
+  const ad = live?.advertisement ?? null
+  const openEditor = useCallback(() => {
+    setResumeId(null)
+    setEditorOpen(true)
+  }, [])
+
+  const onScreenClick = useCallback(() => {
+    if (ad?.website_url) setVisitChip(true)
+    else if (!ad) openEditor()
+  }, [ad, openEditor])
+
+  useEffect(() => {
+    if (!visitChip) return
+    const t = setTimeout(() => setVisitChip(false), 7000)
+    return () => clearTimeout(t)
+  }, [visitChip])
+
+  const modalOpen = editorOpen || submissionsOpen
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-ink-950">
+      {!presenter ? null : hasWebGL ? (
+        <Suspense fallback={null}>
+          <CityScene
+            presenter={presenter}
+            timer={timer}
+            quality={quality}
+            reducedMotion={reducedMotion}
+            paused={editorOpen}
+            resetSignal={resetSignal}
+            onScreenClick={onScreenClick}
+            onInteract={() => setInteracted(true)}
+            onReady={() => setTimeout(() => setSceneReady(true), 350)}
+          />
+        </Suspense>
+      ) : (
+        <FlatBillboard presenter={presenter} timer={timer} />
+      )}
+
+      {/* cinematic vignette (kept subtle so the scene stays the hero) */}
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(7,4,10,0.55)_100%)]" />
+
+      <AccessibleBillboard ad={ad} updatedAt={live?.updated_at ?? null} />
+
+      <Hud
+        status={status}
+        connected={connected}
+        showHint={!interacted && sceneReady && hasWebGL}
+        onRecenter={() => setResetSignal((n) => n + 1)}
+        hasSubmissions={hasSubmissions}
+        onOpenSubmissions={() => setSubmissionsOpen(true)}
+        hidden={modalOpen}
+        webgl={hasWebGL}
+      />
+
+      {visitChip && ad?.website_url && (
+        <div className="fixed bottom-24 left-1/2 z-30 -translate-x-1/2 animate-rise">
+          <div className="glass flex items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5">
+            <span className="max-w-[46vw] truncate text-sm text-white/80">{ad.title}</span>
+            <a
+              href={ad.website_url}
+              target="_blank"
+              rel="noopener noreferrer nofollow ugc"
+              className="btn-primary !px-4 !py-2"
+              onClick={() => setVisitChip(false)}
+            >
+              Visit {displayDomain(ad.website_url)} <ExternalIcon width={14} height={14} />
+            </a>
+            <button className="rounded-full p-2 text-white/60 hover:text-white" onClick={() => setVisitChip(false)} aria-label="Dismiss">
+              <CloseIcon width={16} height={16} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!modalOpen && <EditButton onClick={openEditor} />}
+
+      <PaymentReturnBanner
+        onTrack={() => {
+          setHasSubmissions(true)
+          setSubmissionsOpen(true)
+        }}
+      />
+
+      {hasWebGL && <SceneLoader ready={sceneReady} />}
+
+      <Suspense fallback={null}>
+        {editorOpen && (
+          <EditorPanel
+            settings={settings}
+            resumeId={resumeId}
+            onClose={() => {
+              setEditorOpen(false)
+              setHasSubmissions(loadStoredSubmissions().length > 0)
+            }}
+            onSubmitted={() => setHasSubmissions(true)}
+          />
+        )}
+        {submissionsOpen && (
+          <SubmissionsPanel
+            onClose={() => {
+              setSubmissionsOpen(false)
+              setHasSubmissions(loadStoredSubmissions().length > 0)
+            }}
+            onResume={(id) => {
+              setSubmissionsOpen(false)
+              setResumeId(id)
+              setEditorOpen(true)
+            }}
+          />
+        )}
+      </Suspense>
+    </div>
+  )
+}
