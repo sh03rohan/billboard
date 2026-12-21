@@ -107,8 +107,8 @@ export interface PaymentInstructions {
   }
 }
 
-export function createSubmission(content: AdContentInput, media: MediaInput & { optimized?: boolean }) {
-  return callFunction<CreatedSubmission>('submit-ad', { action: 'create', content, media })
+export function createSubmission(content: AdContentInput, media: MediaInput & { optimized?: boolean }, turnstileToken?: string | null) {
+  return callFunction<CreatedSubmission>('submit-ad', { action: 'create', content, media, turnstile_token: turnstileToken ?? undefined })
 }
 
 export function finalizeSubmission(advertisement_id: string, submission_token: string) {

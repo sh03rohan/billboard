@@ -11,6 +11,7 @@ import { handle, json, readJson, HttpError, randomToken, sha256Hex, clientIp, as
 import { serviceClient, loadSettings, loadOwnedSubmission } from '../_shared/supabase.ts'
 import { validateContent, validateMedia, mediaKind, type AdContentInput, type MediaInput } from '../_shared/adRules.ts'
 import { inspectMp4, sniffType, videoProblem } from '../_shared/mediaInspect.ts'
+import { requireHuman } from '../_shared/turnstile.ts'
 
 const BUCKET = 'ad-submissions'
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4' }
@@ -20,6 +21,7 @@ interface CreateBody {
   action: 'create'
   content: Partial<AdContentInput>
   media: MediaInput & { optimized?: boolean }
+  turnstile_token?: string
 }
 interface FinalizeBody {
   action: 'finalize'
@@ -39,6 +41,8 @@ Deno.serve(
 async function create(req: Request, body: CreateBody) {
   const settings = await loadSettings()
   if (!settings.submissions_open) throw new HttpError(503, 'Submissions are temporarily closed.')
+  // bot protection (no-op until TURNSTILE_SECRET_KEY is configured)
+  await requireHuman(body.turnstile_token, clientIp(req))
 
   const { value, errors } = validateContent(body.content ?? {}, settings.default_info_seconds)
   if (Object.keys(errors).length) throw new HttpError(422, 'Please fix the highlighted fields.', errors)

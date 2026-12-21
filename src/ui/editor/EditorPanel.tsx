@@ -22,6 +22,8 @@ import { MediaPicker } from './MediaPicker'
 import { PaymentStep } from './PaymentStep'
 import { PreviewPane } from './PreviewPane'
 import { ShareTracking } from '../track/ShareTracking'
+import { HumanCheck, TURNSTILE_SITE_KEY } from './HumanCheck'
+import type { TurnstileInstance } from '@marsidev/react-turnstile'
 import { releaseMedia, type ProbedMedia } from './mediaProbe'
 
 type Step = 'compose' | 'uploading' | 'payment' | 'submitted' | 'resuming'
@@ -77,6 +79,8 @@ export default function EditorPanel({
   const [submission, setSubmission] = useState<{ id: string; token: string; info: PaymentInstructions } | null>(null)
   const abort = useRef<AbortController | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
+  const turnstileRef = useRef<TurnstileInstance>(null)
+  const [humanToken, setHumanToken] = useState<string | null>(null)
   useDialogFocus(dialogRef, '#ad-title')
 
   const mediaRef = useRef(media)
@@ -167,6 +171,15 @@ export default function EditorPanel({
       setSubmitError('Submissions are temporarily closed. Please try again later.')
       return
     }
+    let token = humanToken
+    if (TURNSTILE_SITE_KEY && !token) {
+      // the check usually finishes on its own; wait briefly for it
+      token = await turnstileRef.current?.getResponsePromise(15_000).catch(() => null) ?? null
+      if (!token) {
+        setSubmitError('Please complete the security check above the button, then try again.')
+        return
+      }
+    }
 
     setStep('uploading')
     setProgress(0)
@@ -179,7 +192,7 @@ export default function EditorPanel({
         width: media!.width,
         height: media!.height,
         optimized: !!media!.optimizedFrom,
-      })
+      }, token)
       const posterShare = media!.poster ? 0.08 : 0
       await uploadToSignedUrl(
         created.uploads.bucket,
@@ -210,6 +223,8 @@ export default function EditorPanel({
       setSubmission({ id: created.advertisement_id, token: created.submission_token, info })
       setStep('payment')
     } catch (e) {
+      setHumanToken(null)
+      turnstileRef.current?.reset()
       const err = e instanceof ApiError ? e : new ApiError('Something went wrong. Please try again.')
       if (err.details) setErrors(err.details)
       setSubmitError(err.message)
@@ -379,6 +394,7 @@ export default function EditorPanel({
                   </div>
                 ) : (
                   <div className="sticky bottom-0 -mx-4 border-t border-white/8 bg-ink-900/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 sm:py-4 lg:-bottom-5 lg:-mb-5">
+                    <HumanCheck ref={turnstileRef} onToken={setHumanToken} />
                     <button type="submit" className="btn-primary w-full !py-3.5">
                       Continue to payment · ৳{settings.price_bdt}
                     </button>
