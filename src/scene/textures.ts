@@ -53,108 +53,247 @@ export interface FacadeTextures {
  * Facade module: a grid of window bays. Returns colour, emissive (lit
  * windows) and roughness maps that tile seamlessly.
  */
+/** Per-building colour, applied as a material tint over the shared textures. */
+export function buildingTint(style: FacadeStyle, seed: number): string {
+  if (style === 'deco') return ['#ffd0c4', '#cdeedf', '#ffe2bc', '#e4d4f4'][seed % 4]
+  if (style === 'resi') return ['#ffffff', '#f1e7dc', '#fff3e3'][seed % 3]
+  if (style === 'glass') return ['#ffffff', '#e4eef8', '#f2eef8'][seed % 3]
+  return '#ffffff'
+}
+
 export function facadeTextures(style: FacadeStyle, seed = 1): FacadeTextures {
-  return memo(`facade:${style}:${seed}`, () => {
-    const r = rng(seed * 977 + style.length * 31)
-    const cols = style === 'storefront' ? 2 : 4
-    const rows = style === 'storefront' ? 1 : 4
-    const W = 512
-    const H = style === 'storefront' ? 256 : 512
-    const [c, ctx] = canvas(W, H)
-    const [e, ectx] = canvas(W, H)
-    const [rr, rctx] = canvas(W, H)
-    const bw = W / cols
-    const bh = H / rows
+  // Buildings share 2 texture variants per style (keeps GPU memory bounded);
+  // per-building colour comes from a material tint (see buildingTint).
+  const variant = style === 'storefront' ? 0 : seed % 2
+  return memo(`facade:${style}:${variant}`, () => drawFacade(style, variant))
+}
 
-    const palettes: Record<FacadeStyle, { wall: string; glass: [string, string]; frame: string; lit: number }> = {
-      glass: { wall: '#3a4a58', glass: ['#5b8aa0', '#173040'], frame: '#16222b', lit: 0.3 },
-      tower: { wall: '#e6ded6', glass: ['#6e86ad', '#1c2a45'], frame: '#f3eee9', lit: 0.34 },
-      deco: { wall: ['#e8b9b0', '#b9e0d2', '#f2d2a6', '#d9c3e8'][seed % 4], glass: ['#3c4a5e', '#1e2433'], frame: '#f5efe6', lit: 0.45 },
-      resi: { wall: ['#cfc4b5', '#b8b0a8', '#d8cbb8'][seed % 3], glass: ['#33404f', '#1a2029'], frame: '#8d8579', lit: 0.4 },
-      storefront: { wall: '#1a1418', glass: ['#3a2a22', '#1c1410'], frame: '#0c0a0b', lit: 0.95 },
+const PALETTES: Record<FacadeStyle, { walls: string[]; glass: [string, string]; frame: string; trim: string; lit: number }> = {
+  glass: { walls: ['#3d4c5a', '#44505e'], glass: ['#8fb4cc', '#1d3446'], frame: '#1a242c', trim: '#2a3640', lit: 0.28 },
+  tower: { walls: ['#e9e1d9'], glass: ['#9fb6d2', '#24324c'], frame: '#f6f1ec', trim: '#cfc5bb', lit: 0.3 },
+  deco: { walls: ['#f6eee8', '#f2ece4'], glass: ['#6d8aa6', '#1f2a3a'], frame: '#fbf6ef', trim: '#ffffff', lit: 0.36 },
+  resi: { walls: ['#d6cbbb', '#c8beb2'], glass: ['#5f7488', '#1a222c'], frame: '#8f877c', trim: '#ece4d8', lit: 0.36 },
+  storefront: { walls: ['#1a1418'], glass: ['#3a2a22', '#1c1410'], frame: '#0c0a0b', trim: '#2a2224', lit: 0.95 },
+}
+
+/**
+ * Procedural facade module with architectural detail: window frames and
+ * mullions, sills and lintels, floor ledges, weathering streaks, AC units and
+ * balconies (residential), eyebrow ledges (art deco), spandrel bands (glass).
+ * Colour map is drawn at 1024 px; the lit-window and roughness maps at lower
+ * resolution, since they carry no fine detail.
+ */
+function drawFacade(style: FacadeStyle, variant: number): FacadeTextures {
+  const r = rng(variant * 977 + style.length * 31 + 7)
+  const P = PALETTES[style]
+  const storefront = style === 'storefront'
+  const cols = storefront ? 2 : 6
+  const rows = storefront ? 1 : 5
+  const W = 1024
+  const H = storefront ? 512 : 1024
+  const ES = 512 / W // emissive / roughness maps at half resolution
+  const [c, ctx] = canvas(W, H)
+  const [e, ectx] = canvas(W * ES, H * ES)
+  const [rr, rctx] = canvas(256, (256 * H) / W)
+  ectx.scale(ES, ES)
+  rctx.scale(256 / W, 256 / W)
+  const bw = W / cols
+  const bh = H / rows
+  const wall = P.walls[variant % P.walls.length]
+
+  // --- wall with large-scale tonal variation and fine grain -----------------
+  ctx.fillStyle = wall
+  ctx.fillRect(0, 0, W, H)
+  const tone = ctx.createLinearGradient(0, 0, W, H)
+  tone.addColorStop(0, 'rgba(255,255,255,0.05)')
+  tone.addColorStop(1, 'rgba(0,0,0,0.07)')
+  ctx.fillStyle = tone
+  ctx.fillRect(0, 0, W, H)
+  for (let i = 0; i < 9000; i++) {
+    ctx.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.04)'
+    ctx.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2)
+  }
+  ectx.fillStyle = '#000'
+  ectx.fillRect(0, 0, W, H)
+  rctx.fillStyle = style === 'glass' ? '#9a9a9a' : '#cfcfcf'
+  rctx.fillRect(0, 0, W, H)
+
+  // panel joints (concrete / render)
+  if (style === 'tower' || style === 'resi') {
+    ctx.strokeStyle = 'rgba(0,0,0,0.06)'
+    ctx.lineWidth = 1
+    for (let x = 0; x <= W; x += bw / 2) {
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, H)
+      ctx.stroke()
     }
-    const p = palettes[style]
+  }
 
-    ctx.fillStyle = p.wall
-    ctx.fillRect(0, 0, W, H)
-    ectx.fillStyle = '#000'
-    ectx.fillRect(0, 0, W, H)
-    rctx.fillStyle = '#c8c8c8' // rough walls
-    rctx.fillRect(0, 0, W, H)
+  const warm = ['#ffd9a0', '#ffc884', '#ffe9c8', '#ffb877', '#f5d4ff', '#c4e8ff']
+  for (let y = 0; y < rows; y++) {
+    const balconyRow = style === 'resi' && y % 2 === 1
+    for (let x = 0; x < cols; x++) {
+      const glassy = style === 'glass'
+      const px = x * bw + (glassy ? 4 : storefront ? 10 : style === 'tower' ? 8 : bw * 0.2)
+      const py = y * bh + (glassy ? 14 : storefront ? bh * 0.12 : style === 'tower' ? bh * 0.22 : bh * 0.24)
+      const pw = glassy ? bw - 8 : storefront ? bw - 20 : style === 'tower' ? bw - 16 : bw * 0.6
+      const ph = glassy ? bh - 28 : storefront ? bh * 0.8 : style === 'tower' ? bh * 0.62 : bh * 0.5
 
-    // subtle wall grain
-    for (let i = 0; i < 1800; i++) {
-      ctx.fillStyle = `rgba(${r() > 0.5 ? 255 : 0},${r() > 0.5 ? 255 : 0},${r() > 0.5 ? 255 : 0},0.025)`
-      ctx.fillRect(r() * W, r() * H, 2, 2)
-    }
+      // recess shadow around the opening (gives depth)
+      if (!glassy) {
+        ctx.fillStyle = 'rgba(0,0,0,0.22)'
+        ctx.fillRect(px - 4, py - 4, pw + 8, ph + 8)
+      }
+      // glass: sky reflection, warm at the top (golden light), darker below
+      const g = ctx.createLinearGradient(px, py, px + pw * 0.4, py + ph)
+      g.addColorStop(0, P.glass[0])
+      g.addColorStop(0.55, P.glass[1])
+      g.addColorStop(1, P.glass[1])
+      ctx.fillStyle = g
+      ctx.fillRect(px, py, pw, ph)
+      // diagonal reflection streak
+      if (r() < 0.6) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(px, py, pw, ph)
+        ctx.clip()
+        ctx.fillStyle = 'rgba(255,240,220,0.13)'
+        const sx = px + r() * pw
+        ctx.beginPath()
+        ctx.moveTo(sx, py)
+        ctx.lineTo(sx + pw * 0.18, py)
+        ctx.lineTo(sx - pw * 0.25, py + ph)
+        ctx.lineTo(sx - pw * 0.43, py + ph)
+        ctx.fill()
+        ctx.restore()
+      }
+      rctx.fillStyle = '#1a1a1a'
+      rctx.fillRect(px, py, pw, ph)
 
-    const warmTones = ['#ffd59a', '#ffc27a', '#ffe7c4', '#ffb36b', '#f6d1ff', '#bfe6ff']
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        const isGlassy = style === 'glass'
-        const isTower = style === 'tower'
-        const px = x * bw + (isGlassy ? 3 : isTower ? 4 : bw * 0.16)
-        const py = y * bh + (isGlassy ? 3 : isTower ? bh * 0.24 : style === 'storefront' ? bh * 0.12 : bh * 0.2)
-        const pw = isGlassy ? bw - 6 : isTower ? bw - 8 : bw * 0.68
-        const ph = isGlassy ? bh - 10 : isTower ? bh * 0.72 : style === 'storefront' ? bh * 0.8 : bh * 0.58
-        // glass with sky reflection gradient
-        const g = ctx.createLinearGradient(px, py, px + pw * 0.3, py + ph)
-        g.addColorStop(0, p.glass[0])
-        g.addColorStop(1, p.glass[1])
-        ctx.fillStyle = g
-        ctx.fillRect(px, py, pw, ph)
-        rctx.fillStyle = '#1c1c1c' // glass is glossy
-        rctx.fillRect(px, py, pw, ph)
-        // frame
-        ctx.strokeStyle = p.frame
-        ctx.lineWidth = isGlassy ? 4 : 6
-        ctx.strokeRect(px, py, pw, ph)
-        if (isGlassy || isTower) {
-          // mullion
-          ctx.fillStyle = p.frame
-          ctx.fillRect(px + pw / 2 - 1.5, py, 3, ph)
-        }
-        // lit interior
-        if (r() < p.lit) {
-          const tone = warmTones[Math.floor(r() * (style === 'storefront' ? 4 : warmTones.length))]
-          const intensity = style === 'storefront' ? 0.9 : 0.35 + r() * 0.55
-          ectx.globalAlpha = intensity
-          const eg = ectx.createLinearGradient(0, py, 0, py + ph)
-          eg.addColorStop(0, tone)
-          eg.addColorStop(1, '#000')
-          ectx.fillStyle = eg
-          ectx.fillRect(px + 3, py + 3, pw - 6, ph - 6)
-          // blinds / silhouettes
-          if (style !== 'storefront' && r() < 0.5) {
-            ectx.globalAlpha = 1
-            ectx.fillStyle = 'rgba(0,0,0,0.55)'
-            const bh2 = ph * (0.2 + r() * 0.4)
-            ectx.fillRect(px + 3, py + 3, pw - 6, bh2)
-          }
-          if (style === 'storefront') {
-            ectx.globalAlpha = 0.6
-            ectx.fillStyle = '#000'
-            for (let k = 0; k < 4; k++) ectx.fillRect(px + pw * (0.15 + k * 0.22), py + ph * 0.55, pw * 0.1, ph * 0.45)
-          }
+      // lit interior (dimmer by day: emissive scaled by the active look)
+      const lit = r() < P.lit
+      if (lit) {
+        const tone2 = warm[Math.floor(r() * (storefront ? 4 : warm.length))]
+        ectx.globalAlpha = storefront ? 0.9 : 0.35 + r() * 0.55
+        const eg = ectx.createLinearGradient(0, py, 0, py + ph)
+        eg.addColorStop(0, tone2)
+        eg.addColorStop(1, '#000')
+        ectx.fillStyle = eg
+        ectx.fillRect(px + 3, py + 3, pw - 6, ph - 6)
+        ectx.globalAlpha = 1
+        // blinds / curtains / silhouettes
+        const k = r()
+        ectx.fillStyle = 'rgba(0,0,0,0.6)'
+        if (!storefront && k < 0.35) ectx.fillRect(px + 3, py + 3, pw - 6, ph * (0.2 + r() * 0.35))
+        else if (!storefront && k < 0.55) {
+          ectx.fillRect(px + 3, py + 3, pw * 0.22, ph - 6)
+          ectx.fillRect(px + pw * 0.78 - 3, py + 3, pw * 0.22, ph - 6)
+        } else if (storefront) {
+          ectx.globalAlpha = 0.6
+          for (let m = 0; m < 5; m++) ectx.fillRect(px + pw * (0.08 + m * 0.18), py + ph * (0.5 + r() * 0.1), pw * 0.07, ph * 0.5)
           ectx.globalAlpha = 1
-          ctx.fillStyle = 'rgba(255,200,140,0.25)'
-          ctx.fillRect(px + 3, py + 3, pw - 6, ph - 6)
+        }
+        ctx.fillStyle = 'rgba(255,205,150,0.18)'
+        ctx.fillRect(px + 3, py + 3, pw - 6, ph - 6)
+      } else if (!glassy && !storefront && r() < 0.5) {
+        // closed curtains on dark windows
+        ctx.fillStyle = 'rgba(230,220,205,0.22)'
+        ctx.fillRect(px + 3, py + 3, pw - 6, ph - 6)
+      }
+
+      // frame + mullions
+      ctx.strokeStyle = P.frame
+      ctx.lineWidth = glassy ? 5 : 7
+      ctx.strokeRect(px, py, pw, ph)
+      ctx.fillStyle = P.frame
+      const mullions = glassy || style === 'tower' ? 2 : 1
+      for (let m = 1; m <= mullions; m++) ctx.fillRect(px + (pw * m) / (mullions + 1) - 2, py, 4, ph)
+      if (!glassy && !storefront) ctx.fillRect(px, py + ph * 0.3, pw, 3) // transom
+
+      if (!glassy && !storefront) {
+        // sill (lit from above) and lintel shadow
+        ctx.fillStyle = P.trim
+        ctx.fillRect(px - 10, py + ph + 4, pw + 20, 9)
+        ctx.fillStyle = 'rgba(0,0,0,0.28)'
+        ctx.fillRect(px - 10, py + ph + 13, pw + 20, 5)
+        ctx.fillStyle = 'rgba(0,0,0,0.16)'
+        ctx.fillRect(px - 4, py - 10, pw + 8, 6)
+        // weathering streak under the sill
+        if (r() < 0.55) {
+          const sg = ctx.createLinearGradient(0, py + ph + 18, 0, py + ph + 18 + bh * 0.35)
+          sg.addColorStop(0, 'rgba(40,30,25,0.16)')
+          sg.addColorStop(1, 'rgba(40,30,25,0)')
+          ctx.fillStyle = sg
+          const sx = px + r() * pw * 0.8
+          ctx.fillRect(sx, py + ph + 18, 6 + r() * 14, bh * 0.35)
         }
       }
-      // floor slab line
-      if (style !== 'storefront') {
-        ctx.fillStyle = style === 'deco' || style === 'tower' ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.45)'
-        ctx.fillRect(0, y * bh, W, style === 'deco' ? 7 : 4)
+
+      // residential extras: AC units and balconies
+      if (style === 'resi' && !balconyRow && r() < 0.3) {
+        const ax = px + pw * (0.1 + r() * 0.5)
+        const ay = py + ph + 22
+        ctx.fillStyle = '#e6e2da'
+        ctx.fillRect(ax, ay, 46, 30)
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'
+        ctx.fillRect(ax, ay + 30, 46, 5)
+        ctx.strokeStyle = 'rgba(0,0,0,0.3)'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.arc(ax + 30, ay + 15, 10, 0, Math.PI * 2)
+        ctx.stroke()
       }
     }
+    if (balconyRow) {
+      // continuous balcony slab with railing across the row
+      const by = y * bh + bh * 0.8
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'
+      ctx.fillRect(0, by + 14, W, 10)
+      ctx.fillStyle = P.trim
+      ctx.fillRect(0, by, W, 14)
+      ctx.fillStyle = 'rgba(60,55,50,0.85)'
+      ctx.fillRect(0, by - 40, W, 4)
+      for (let x = 0; x < W; x += 12) ctx.fillRect(x, by - 40, 3, 40)
+    }
 
-    const map = tex(c)
-    const emissiveMap = tex(e)
-    const roughnessMap = tex(rr, false)
-    const tile: [number, number] =
-      style === 'storefront' ? [8, 5.5] : style === 'glass' || style === 'tower' ? [12, 14] : [14, 13]
-    return { map, emissiveMap, roughnessMap, tile }
-  })
+    // floor ledges / spandrels
+    if (style === 'deco') {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'
+      ctx.fillRect(0, y * bh + bh * 0.12, W, 12) // eyebrow ledge
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'
+      ctx.fillRect(0, y * bh + bh * 0.12 + 12, W, 10)
+    } else if (style === 'glass') {
+      ctx.fillStyle = P.trim
+      ctx.fillRect(0, y * bh, W, 12)
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'
+      ctx.fillRect(0, y * bh + 12, W, 3)
+    } else if (style === 'tower') {
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'
+      ctx.fillRect(0, y * bh, W, 6)
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'
+      ctx.fillRect(0, y * bh + 6, W, 4)
+    } else if (style === 'resi') {
+      ctx.fillStyle = 'rgba(0,0,0,0.1)'
+      ctx.fillRect(0, y * bh, W, 4)
+    }
+  }
+  if (style === 'deco') {
+    // fluted pilasters at the tile edges
+    for (const x of [0, W - 18]) {
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'
+      ctx.fillRect(x, 0, 18, H)
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'
+      ctx.fillRect(x + 6, 0, 3, H)
+      ctx.fillRect(x + 12, 0, 3, H)
+    }
+  }
+
+  const map = tex(c)
+  const emissiveMap = tex(e)
+  const roughnessMap = tex(rr, false)
+  const tile: [number, number] = storefront ? [8, 5.5] : style === 'glass' || style === 'tower' ? [18, 17.5] : [20, 16.5]
+  return { map, emissiveMap, roughnessMap, tile }
 }
 
 /** Asphalt with fine aggregate noise. Tiles every 8 m. */

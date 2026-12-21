@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { facadeTextures, type FacadeStyle } from './textures'
+import { buildingTint, facadeTextures, type FacadeStyle } from './textures'
 import { look } from './looks'
 
 /**
@@ -44,7 +44,7 @@ export function facadeMaterial(style: FacadeStyle, seed = 1, emissive = 1.5): TH
     const glassy = style === 'glass'
     const tower = style === 'tower'
     m = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(look.tint[style] ?? '#ffffff'),
+      color: new THREE.Color(look.tint[style] ?? '#ffffff').multiply(new THREE.Color(buildingTint(style, seed))),
       map: t.map,
       emissiveMap: t.emissiveMap,
       emissive: new THREE.Color('#ffffff'),

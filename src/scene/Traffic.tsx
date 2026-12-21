@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { LANES, STOP_FAR, STOP_NEAR, signalState } from './layout'
 import { glowTexture, rng } from './textures'
 
@@ -33,14 +32,28 @@ interface Car {
   tail: THREE.MeshBasicMaterial
 }
 
-function carGeometries() {
-  const body = new RoundedBoxGeometry(4.6, 0.72, 1.9, 3, 0.2).translate(0, 0.62, 0)
-  const cabin = new RoundedBoxGeometry(2.4, 0.62, 1.66, 3, 0.22).translate(-0.25, 1.2, 0)
-  const suvBody = new RoundedBoxGeometry(4.8, 0.95, 2.0, 3, 0.22).translate(0, 0.78, 0)
-  const suvCabin = new RoundedBoxGeometry(3.2, 0.72, 1.86, 3, 0.2).translate(-0.4, 1.55, 0)
-  const wheel = new THREE.CylinderGeometry(0.37, 0.37, 0.3, 16).rotateX(Math.PI / 2)
+/** Side-profile shape extruded across the car's width (x = length, y = height). */
+function profile(points: [number, number][], depth: number, bevel: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)))
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 4 })
+  g.translate(0, 0, -depth / 2)
+  g.computeVertexNormals()
+  return g
+}
+
+export function carGeometries() {
+  // sedan: body up to the beltline, glass greenhouse on top, painted roof panel
+  const body = profile([[-2.32, 0.36], [2.28, 0.36], [2.36, 0.6], [2.2, 0.79], [0.95, 0.9], [-1.95, 0.96], [-2.32, 0.86]], 1.66, 0.07)
+  const cabin = profile([[0.95, 0.9], [0.22, 1.36], [-1.12, 1.36], [-1.88, 0.95]], 1.52, 0.04)
+  const roof = new THREE.BoxGeometry(1.36, 0.06, 1.5).translate(-0.45, 1.41, 0)
+  // SUV / taxi-van: taller, boxier
+  const suvBody = profile([[-2.4, 0.4], [2.34, 0.4], [2.42, 0.72], [2.26, 0.98], [1.15, 1.06], [-2.3, 1.1], [-2.42, 1.0]], 1.76, 0.08)
+  const suvCabin = profile([[1.15, 1.06], [0.5, 1.6], [-2.2, 1.6], [-2.3, 1.1]], 1.62, 0.04)
+  const suvRoof = new THREE.BoxGeometry(2.6, 0.07, 1.62).translate(-0.85, 1.65, 0)
+  const wheel = new THREE.CylinderGeometry(0.37, 0.37, 0.3, 18).rotateX(Math.PI / 2)
+  const rim = new THREE.CylinderGeometry(0.22, 0.22, 0.32, 12).rotateX(Math.PI / 2)
   const lamp = new THREE.BoxGeometry(0.06, 0.13, 0.42)
-  return { body, cabin, suvBody, suvCabin, wheel, lamp }
+  return { body, cabin, roof, suvBody, suvCabin, suvRoof, wheel, rim, lamp }
 }
 
 export function Traffic({ count, physicalPaint }: { count: number; physicalPaint: boolean }) {
@@ -53,6 +66,7 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
     )
     const glass = new THREE.MeshStandardMaterial({ color: '#0b0c12', metalness: 0.9, roughness: 0.06, envMapIntensity: 1.6 })
     const tire = new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.9 })
+    const rim = new THREE.MeshStandardMaterial({ color: '#b8bcc4', metalness: 0.9, roughness: 0.3 })
     const head = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff3df').multiplyScalar(5), toneMapped: false })
     const beam = new THREE.MeshBasicMaterial({
       map: glowTexture(),
@@ -63,7 +77,7 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
       toneMapped: false,
     })
     const beamGeo = new THREE.PlaneGeometry(7, 3.2).rotateX(-Math.PI / 2)
-    return { geos, paints, glass, tire, head, beam, beamGeo }
+    return { geos, paints, glass, tire, rim, head, beam, beamGeo }
   }, [physicalPaint])
 
   const cars = useMemo(() => {
@@ -79,8 +93,9 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
       const paint = shared.paints[Math.floor(r() * shared.paints.length)]
       const body = new THREE.Mesh(suv ? shared.geos.suvBody : shared.geos.body, paint)
       const cabin = new THREE.Mesh(suv ? shared.geos.suvCabin : shared.geos.cabin, shared.glass)
+      const roof = new THREE.Mesh(suv ? shared.geos.suvRoof : shared.geos.roof, paint)
       body.castShadow = true
-      g.add(body, cabin)
+      g.add(body, cabin, roof)
       for (const [x, z] of [
         [1.48, 0.86],
         [1.48, -0.86],
@@ -89,11 +104,13 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
       ]) {
         const w = new THREE.Mesh(shared.geos.wheel, shared.tire)
         w.position.set(x, 0.37, z)
-        g.add(w)
+        const rimMesh = new THREE.Mesh(shared.geos.rim, shared.rim)
+        rimMesh.position.set(x, 0.37, z)
+        g.add(w, rimMesh)
       }
       const tail = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1530').multiplyScalar(1.6), toneMapped: false })
-      const halfL = suv ? 2.41 : 2.31
-      const lampY = suv ? 0.95 : 0.72
+      const halfL = suv ? 2.44 : 2.38
+      const lampY = suv ? 0.82 : 0.66
       for (const z of [0.62, -0.62]) {
         const h = new THREE.Mesh(shared.geos.lamp, shared.head)
         h.position.set(halfL, lampY, z)
@@ -126,6 +143,7 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
       shared.paints.forEach((m) => m.dispose())
       shared.glass.dispose()
       shared.tire.dispose()
+      shared.rim.dispose()
       shared.head.dispose()
       shared.beam.dispose()
       shared.beamGeo.dispose()

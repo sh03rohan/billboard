@@ -3,7 +3,7 @@ import { elapsedSince, type Elapsed } from '../lib/time'
 
 const W = TIMER_CANVAS_W
 const H = TIMER_CANVAS_H
-const DIV_X = Math.round(W * 0.3)
+const DIV_X = Math.round(W * 0.27)
 
 /**
  * The persistent "Last Updated" timer panel. It is a separate canvas and a
@@ -70,16 +70,19 @@ export class TimerPainter {
 
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
+    // label on two large lines so it stays legible from the street
     ctx.fillStyle = 'rgba(255,214,170,0.95)'
-    ctx.font = `800 ${Math.round(H * 0.17)}px ${FONT_BODY}`
-    let x = dotX + 36
-    for (const ch of label) {
-      ctx.fillText(ch, x, midY - H * 0.1)
-      x += ctx.measureText(ch).width + 4
-    }
-    ctx.fillStyle = 'rgba(255,214,170,0.55)'
-    ctx.font = `700 ${Math.round(H * 0.12)}px ${FONT_BODY}`
-    ctx.fillText('SINCE LAST AD CHANGE', dotX + 36, midY + H * 0.13)
+    ctx.font = `800 ${Math.round(H * 0.23)}px ${FONT_BODY}`
+    const [l1, ...rest] = label.split(' ')
+    const lines = rest.length ? [l1, rest.join(' ')] : [label]
+    lines.forEach((line, i) => {
+      let x = dotX + 34
+      const y = lines.length === 2 ? midY + (i === 0 ? -H * 0.15 : H * 0.15) : midY
+      for (const ch of line) {
+        ctx.fillText(ch, x, y)
+        x += ctx.measureText(ch).width + 5
+      }
+    })
 
     // divider
     ctx.fillStyle = 'rgba(255,150,50,0.35)'
@@ -128,7 +131,7 @@ export class TimerPainter {
     const { digit: digitFont, unit: unitFont, sep: sepFont } = fonts(scale)
     const areaX0 = DIV_X + 24
     const areaX1 = W - 40
-    x = areaX0 + Math.max(0, (areaX1 - areaX0 - total) / 2)
+    let x = areaX0 + Math.max(0, (areaX1 - areaX0 - total) / 2)
     const baseY = midY + H * 0.03
     parts.forEach(([d, u], i) => {
       ctx.font = digitFont

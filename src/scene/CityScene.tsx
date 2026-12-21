@@ -11,6 +11,7 @@ import { Bloom } from './Effects'
 import { MainBuilding } from './MainBuilding'
 import { Palms, PlazaFurniture, StreetLights, TrafficSignals } from './StreetProps'
 import { Traffic } from './Traffic'
+import { Pedestrians } from './Pedestrians'
 import type { QualitySettings } from './quality'
 import { look } from './looks'
 
@@ -76,10 +77,11 @@ export function CityScene({
         <StreetLights />
         <TrafficSignals />
         <PlazaFurniture />
+        <Pedestrians count={quality.pedestrians} />
         <Traffic count={reducedMotion ? Math.ceil(quality.cars / 2) : quality.cars} physicalPaint={quality.physicalPaint} />
       </Suspense>
       <CameraRig resetSignal={resetSignal} reducedMotion={reducedMotion} onInteract={onInteract} />
-      {bloom && <Bloom strength={quality.tier === 'high' ? look.bloom : look.bloom * 0.85} threshold={1.0} radius={0.6} samples={quality.tier === 'high' ? 4 : 2} />}
+      {bloom && <Bloom strength={quality.tier === 'high' ? look.bloom : look.bloom * 0.85} threshold={look.bloomThreshold} radius={0.6} samples={quality.tier === 'high' ? 4 : 2} />}
     </Canvas>
   )
 }

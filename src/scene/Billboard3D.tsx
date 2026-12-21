@@ -187,7 +187,10 @@ export function Billboard3D({
       timerTex.needsUpdate = true
     }
     pulse.current += dt
-    signMat.color.setScalar(2.0 + Math.sin(pulse.current * 2.2) * 0.25 + (Math.random() < 0.004 ? -1.2 : 0))
+    // gentle breathing plus a rare, frame-rate-independent neon flicker
+    const slot = Math.floor(pulse.current * 12)
+    const flicker = Math.abs(Math.sin(slot * 12.9898) * 43758.5453) % 1 < 0.012 ? -1.1 : 0
+    signMat.color.setScalar(2.0 + Math.sin(pulse.current * 2.2) * 0.25 + flicker)
   })
 
   return (
@@ -227,9 +230,15 @@ export function Billboard3D({
       <mesh geometry={parts.tAccent} material={accentMat} />
 
       {/* crown sign */}
-      <mesh position={parts.sign.pos as unknown as THREE.Vector3Tuple} rotation={[0, parts.sign.rot, 0]} material={signMat}>
-        <planeGeometry args={[9, 2.25]} />
-      </mesh>
+      <group position={parts.sign.pos as unknown as THREE.Vector3Tuple} rotation={[0, parts.sign.rot, 0]}>
+        {/* dark backing plate so the neon still reads in daylight */}
+        <mesh position={[0, 0, -0.08]} material={frameMat} castShadow>
+          <boxGeometry args={[8.6, 1.75, 0.12]} />
+        </mesh>
+        <mesh material={signMat}>
+          <planeGeometry args={[9, 2.25]} />
+        </mesh>
+      </group>
     </group>
   )
 }
