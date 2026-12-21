@@ -178,6 +178,7 @@ export default function EditorPanel({
         duration_s: media!.duration,
         width: media!.width,
         height: media!.height,
+        optimized: !!media!.optimizedFrom,
       })
       const posterShare = media!.poster ? 0.08 : 0
       await uploadToSignedUrl(

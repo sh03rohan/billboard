@@ -12,6 +12,8 @@ export interface ProbedMedia {
   poster: Blob | null // first-frame JPEG for videos
   posterUrl: string | null
   aspectWarning: string | null
+  /** set when the file was converted in the browser: size of the original */
+  optimizedFrom?: number
 }
 
 export class MediaError extends Error {}

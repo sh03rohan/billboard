@@ -338,7 +338,10 @@ function AdCard({ ad, payments, children, compact }: { ad: AdminAd; payments: Ad
         </p>
         <p className="text-xs text-white/40">
           {ad.media_type.toUpperCase()} · {ad.media_mime} · {(ad.media_bytes / 1024 / 1024).toFixed(1)} MB
-          {ad.media_duration_s ? ` · ${Number(ad.media_duration_s).toFixed(1)}s` : ''} · info {ad.info_display_seconds}s
+          {ad.media_duration_s ? ` · ${Number(ad.media_duration_s).toFixed(1)}s` : ''}
+          {ad.media_kbps ? ` · ${(ad.media_kbps / 1000).toFixed(1)} Mbit/s` : ''}
+          {ad.media_codec ? ` · ${ad.media_codec}` : ''}
+          {ad.media_optimized ? ' · optimised in browser' : ''} · info {ad.info_display_seconds}s
         </p>
         {payments.map((p) => (
           <p key={p.id} className="text-xs text-white/60">
@@ -660,6 +663,7 @@ function SettingsPanel({ run }: { run: (label: string, fn: () => Promise<unknown
         {num('max_video_mb', 'Max video size', 1, 'MB')}
         {num('min_video_seconds', 'Min video duration', 1, 's')}
         {num('max_video_seconds', 'Max video duration', 1, 's')}
+        {num('max_video_kbps', 'Max video bitrate (checked on the server)', 100, 'kbit/s')}
         {num('default_info_seconds', 'Default info screen duration', 1, 's')}
         <p className="pt-2 text-xs font-extrabold uppercase tracking-[0.18em] text-white/45 sm:col-span-2">Automatic cleanup (runs hourly)</p>
         {num('stale_upload_hours', 'Delete unfinished uploads after', 1, 'hours')}

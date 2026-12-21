@@ -35,6 +35,7 @@ export interface PublicSettings {
   max_video_mb: number
   max_video_seconds: number
   min_video_seconds: number
+  max_video_kbps?: number
   default_info_seconds: number
   submissions_open: boolean
   stale_upload_hours?: number

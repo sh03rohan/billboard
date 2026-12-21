@@ -10,6 +10,7 @@
 import { handle, json, readJson, HttpError, randomToken, sha256Hex, clientIp, assertUuid } from '../_shared/http.ts'
 import { serviceClient, loadSettings, loadOwnedSubmission } from '../_shared/supabase.ts'
 import { validateContent, validateMedia, mediaKind, type AdContentInput, type MediaInput } from '../_shared/adRules.ts'
+import { inspectMp4, sniffType, videoProblem } from '../_shared/mediaInspect.ts'
 
 const BUCKET = 'ad-submissions'
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4' }
@@ -18,7 +19,7 @@ const MAX_SUBMISSIONS_PER_HOUR = Number(Deno.env.get('MAX_SUBMISSIONS_PER_HOUR')
 interface CreateBody {
   action: 'create'
   content: Partial<AdContentInput>
-  media: MediaInput
+  media: MediaInput & { optimized?: boolean }
 }
 interface FinalizeBody {
   action: 'finalize'
@@ -87,6 +88,7 @@ async function create(req: Request, body: CreateBody) {
       media_duration_s: kind === 'video' ? media.duration_s : null,
       media_width: media.width,
       media_height: media.height,
+      media_optimized: body.media?.optimized === true,
       status: 'awaiting_media',
       submitter_token_hash: await sha256Hex(token),
       submitter_ip_hash: ipHash,
@@ -148,9 +150,40 @@ async function finalize(body: FinalizeBody) {
     throw new HttpError(409, 'The video poster frame has not been uploaded yet.')
   }
 
+  // Inspect the actual bytes: the browser's claims about type, duration and
+  // bitrate are not trusted.
+  const reject = async (message: string) => {
+    await db.storage.from(BUCKET).remove([ad.submission_media_path, ...(ad.submission_poster_path ? [ad.submission_poster_path] : [])])
+    throw new HttpError(422, message, { media: message })
+  }
+  const { data: blob, error: dlErr } = await db.storage.from(BUCKET).download(ad.submission_media_path)
+  if (dlErr || !blob) throw new HttpError(500, 'Could not read the uploaded file.')
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  const realType = sniffType(bytes.subarray(0, 16))
+  if (realType !== ad.media_mime) await reject('The uploaded file is not the type it claims to be.')
+
+  const measured: Record<string, unknown> = { media_bytes: size }
+  if (ad.media_type === 'video') {
+    const facts = inspectMp4(bytes.buffer)
+    const problem = videoProblem(facts, settings)
+    if (problem) await reject(problem)
+    Object.assign(measured, {
+      media_duration_s: Math.round(facts!.durationS * 1000) / 1000,
+      media_width: facts!.width,
+      media_height: facts!.height,
+      media_codec: facts!.codec,
+      media_kbps: facts!.kbps,
+    })
+    if (ad.submission_poster_path) {
+      const { data: poster } = await db.storage.from(BUCKET).download(ad.submission_poster_path)
+      const head = poster ? new Uint8Array(await poster.slice(0, 16).arrayBuffer()) : new Uint8Array()
+      if (sniffType(head) !== 'image/jpeg') await reject('The video preview frame is not a valid image.')
+    }
+  }
+
   const { error: upErr } = await db
     .from('advertisements')
-    .update({ status: 'pending_payment', media_bytes: size })
+    .update({ status: 'pending_payment', ...measured })
     .eq('id', adId)
     .eq('status', 'awaiting_media')
   if (upErr) throw new HttpError(500, 'Could not finalize the submission.')

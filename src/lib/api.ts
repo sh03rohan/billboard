@@ -107,7 +107,7 @@ export interface PaymentInstructions {
   }
 }
 
-export function createSubmission(content: AdContentInput, media: MediaInput) {
+export function createSubmission(content: AdContentInput, media: MediaInput & { optimized?: boolean }) {
   return callFunction<CreatedSubmission>('submit-ad', { action: 'create', content, media })
 }
 
