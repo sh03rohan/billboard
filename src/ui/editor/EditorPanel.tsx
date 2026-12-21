@@ -257,14 +257,14 @@ export default function EditorPanel({
           </button>
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1.45fr)_minmax(380px,1fr)] lg:grid-rows-1">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:grid lg:grid-cols-[minmax(0,1.45fr)_minmax(380px,1fr)] lg:overflow-hidden">
           {/* preview */}
-          <section className="border-b border-white/8 p-3 sm:p-5 lg:border-b-0 lg:border-r" aria-label="Live preview">
-            {presenter && <PreviewPane presenter={presenter} timer={timer} canUse3D={canUse3D} />}
+          <section className="sticky top-0 z-10 border-b border-white/8 bg-ink-900/95 px-3 pb-2.5 pt-2.5 backdrop-blur sm:p-5 lg:static lg:z-auto lg:min-h-0 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-transparent lg:backdrop-blur-none" aria-label="Live preview">
+            {presenter && <PreviewPane presenter={presenter} timer={timer} canUse3D={canUse3D} infoSeconds={form.infoSeconds} />}
           </section>
 
           {/* form / steps */}
-          <section className="min-h-0 overflow-y-auto px-4 py-5 sm:px-6">
+          <section className="px-4 pt-5 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:pb-5">
             {(step === 'compose' || step === 'uploading') && (
               <form
                 className="space-y-5"
@@ -376,11 +376,11 @@ export default function EditorPanel({
                     </button>
                   </div>
                 ) : (
-                  <div className="sticky -bottom-5 -mx-4 -mb-5 border-t border-white/8 bg-ink-900/90 px-4 py-4 backdrop-blur sm:-mx-6 sm:px-6">
+                  <div className="sticky bottom-0 -mx-4 border-t border-white/8 bg-ink-900/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 sm:py-4 lg:-bottom-5 lg:-mb-5">
                     <button type="submit" className="btn-primary w-full !py-3.5">
                       Continue to payment · ৳{settings.price_bdt}
                     </button>
-                    <p className="mt-2 text-center text-[0.7rem] text-white/40">
+                    <p className="mt-2 hidden text-center text-[0.7rem] text-white/40 sm:block">
                       Your ad is reviewed before it goes live. Pending ads never replace the live billboard.
                     </p>
                   </div>

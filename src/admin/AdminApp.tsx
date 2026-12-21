@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { getSupabase } from '../lib/supabase'
+import { AdminDialogProvider, useAdminDialog } from './AdminDialog'
 import { BACKEND_CONFIGURED } from '../lib/env'
 import { formatElapsed, elapsedSince } from '../lib/time'
 import type { AdStatus, LiveBillboard, PublicSettings } from '../lib/types'
@@ -72,7 +73,11 @@ export default function AdminApp() {
         </Card>
       </Shell>
     )
-  return <Dashboard session={session} onSignOut={() => sb.auth.signOut()} />
+  return (
+    <AdminDialogProvider>
+      <Dashboard session={session} onSignOut={() => sb.auth.signOut()} />
+    </AdminDialogProvider>
+  )
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -127,6 +132,7 @@ function Login() {
 
 // ---------------------------------------------------------------------------
 function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
+  const dialog = useAdminDialog()
   const [tab, setTab] = useState<Tab>('queue')
   const [ads, setAds] = useState<AdminAd[]>([])
   const [payments, setPayments] = useState<AdminPayment[]>([])
@@ -239,8 +245,14 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
                 {(ad.status === 'published' || ad.status === 'superseded') && (
                   <button
                     className="btn-ghost !py-1.5 text-xs !text-rose-300"
-                    onClick={() => {
-                      const reason = prompt('Reason for removing this advertisement?')
+                    onClick={async () => {
+                      const reason = await dialog.ask({
+                        title: 'Remove this advertisement?',
+                        message: <>“{ad.title}” is taken down{ad.status === 'published' ? ' from the live billboard immediately and the timer restarts' : ''}. Its public files are deleted.</>,
+                        input: { label: 'Reason (shown to the submitter)', required: true, multiline: true },
+                        confirmLabel: 'Remove',
+                        danger: true,
+                      })
                       if (reason !== null) void run('Advertisement removed', () => removeAd(session, ad.id, reason))
                     }}
                   >
@@ -347,6 +359,7 @@ function AdActions({
   session: Session
   run: (label: string, fn: () => Promise<unknown>) => Promise<void>
 }) {
+  const dialog = useAdminDialog()
   const pending = payments.find((p) => p.payment_status === 'pending')
   const verified = payments.some((p) => p.payment_status === 'verified')
   return (
@@ -355,17 +368,34 @@ function AdActions({
         <>
           <button
             className="btn-ghost !py-1.5 text-xs !text-emerald-300"
-            onClick={() => {
-              if (confirm(`Confirm that TrxID ${pending.transaction_id} for ৳20 is present in the bKash account statement?`))
-                void run('Payment verified', () => reviewPayment(pending.id, true, ''))
+            onClick={async () => {
+              const ok = await dialog.confirm({
+                title: 'Verify this payment?',
+                message: (
+                  <>
+                    Only confirm after you have found TrxID <b className="font-mono text-white">{pending.transaction_id}</b> in your bKash statement for{' '}
+                    <b className="text-white">৳20</b>
+                    {pending.sender_number ? <> from <b className="font-mono text-white">{pending.sender_number}</b></> : null}, with reference{' '}
+                    <b className="font-mono text-white">{ad.reference_code}</b>.
+                  </>
+                ),
+                confirmLabel: 'Payment received',
+              })
+              if (ok) void run('Payment verified', () => reviewPayment(pending.id, true, ''))
             }}
           >
             Verify payment
           </button>
           <button
             className="btn-ghost !py-1.5 text-xs !text-rose-300"
-            onClick={() => {
-              const note = prompt('Why is this payment rejected? (shown to the submitter)')
+            onClick={async () => {
+              const note = await dialog.ask({
+                title: 'Reject this payment?',
+                message: 'The submitter can then send a corrected Transaction ID.',
+                input: { label: 'Reason (shown to the submitter)', required: true, placeholder: 'e.g. TrxID not found in the statement' },
+                confirmLabel: 'Reject payment',
+                danger: true,
+              })
               if (note !== null) void run('Payment rejected', () => reviewPayment(pending.id, false, note))
             }}
           >
@@ -377,17 +407,27 @@ function AdActions({
         className="btn-primary !py-1.5 text-xs"
         disabled={ad.status !== 'pending_review' || !verified}
         title={!verified ? 'Verify the payment first' : undefined}
-        onClick={() => {
-          if (confirm(`Publish "${ad.title}" now? It replaces the live advertisement for every visitor and resets the timer.`))
-            void run('Published to the billboard', () => publishAd(session, ad.id))
+        onClick={async () => {
+          const ok = await dialog.confirm({
+            title: 'Publish to the billboard?',
+            message: <>“{ad.title}” replaces the live advertisement for every visitor right away, and the Last Updated timer restarts at 00.</>,
+            confirmLabel: 'Publish now',
+          })
+          if (ok) void run('Published to the billboard', () => publishAd(session, ad.id))
         }}
       >
         Approve & publish
       </button>
       <button
         className="btn-ghost !py-1.5 text-xs !text-rose-300"
-        onClick={() => {
-          const reason = prompt('Reason for rejecting this advertisement? (shown to the submitter)')
+        onClick={async () => {
+          const reason = await dialog.ask({
+            title: 'Reject this advertisement?',
+            message: <>“{ad.title}” will never go live.</>,
+            input: { label: 'Reason (shown to the submitter)', required: true, multiline: true },
+            confirmLabel: 'Reject ad',
+            danger: true,
+          })
           if (reason !== null) void run('Advertisement rejected', () => rejectAd(ad.id, reason))
         }}
       >
@@ -406,6 +446,7 @@ function PaymentsTable({
   ads: AdminAd[]
   run: (label: string, fn: () => Promise<unknown>) => Promise<void>
 }) {
+  const dialog = useAdminDialog()
   const [filter, setFilter] = useState<'all' | AdminPayment['payment_status']>('pending')
   const rows = payments.filter((p) => filter === 'all' || p.payment_status === filter)
   const ref = (id: string) => ads.find((a) => a.id === id)
@@ -444,13 +485,25 @@ function PaymentsTable({
               <td className="space-x-1 whitespace-nowrap text-right">
                 {p.payment_status === 'pending' && p.provider === 'bkash_manual' && (
                   <>
-                    <button className="btn-ghost !px-2.5 !py-1 text-xs !text-emerald-300" onClick={() => confirm(`Mark TrxID ${p.transaction_id} as verified?`) && void run('Payment verified', () => reviewPayment(p.id, true, ''))}>
+                    <button className="btn-ghost !px-2.5 !py-1 text-xs !text-emerald-300" onClick={async () => {
+                        const ok = await dialog.confirm({
+                          title: 'Verify this payment?',
+                          message: <>Only confirm after you have found TrxID <b className="font-mono text-white">{p.transaction_id}</b> for <b className="text-white">৳20</b>{p.sender_number ? <> from <b className="font-mono text-white">{p.sender_number}</b></> : null} in your bKash statement.</>,
+                          confirmLabel: 'Payment received',
+                        })
+                        if (ok) void run('Payment verified', () => reviewPayment(p.id, true, ''))
+                      }}>
                       Verify
                     </button>
                     <button
                       className="btn-ghost !px-2.5 !py-1 text-xs !text-rose-300"
-                      onClick={() => {
-                        const note = prompt('Reason?')
+                      onClick={async () => {
+                        const note = await dialog.ask({
+                          title: 'Reject this payment?',
+                          input: { label: 'Reason (shown to the submitter)', required: true },
+                          confirmLabel: 'Reject payment',
+                          danger: true,
+                        })
                         if (note !== null) void run('Payment rejected', () => reviewPayment(p.id, false, note))
                       }}
                     >
@@ -481,6 +534,7 @@ function LivePanel({
   session: Session
   run: (label: string, fn: () => Promise<unknown>) => Promise<void>
 }) {
+  const dialog = useAdminDialog()
   const [, force] = useState(0)
   useEffect(() => {
     const t = setInterval(() => force((n) => n + 1), 1000)
@@ -506,8 +560,14 @@ function LivePanel({
           <p className="text-sm text-white/65">{ad.description}</p>
           <button
             className="btn-ghost !text-rose-300"
-            onClick={() => {
-              const reason = prompt('Reason for removing the live advertisement?')
+            onClick={async () => {
+              const reason = await dialog.ask({
+                title: 'Remove the live advertisement?',
+                message: <>“{ad.title}” disappears for every visitor immediately, the billboard shows “This space is yours” and the timer restarts.</>,
+                input: { label: 'Reason (shown to the submitter)', required: true, multiline: true },
+                confirmLabel: 'Remove now',
+                danger: true,
+              })
               if (reason !== null) void run('Live advertisement removed', () => removeAd(session, ad.id, reason))
             }}
           >
@@ -522,12 +582,16 @@ function LivePanel({
         <p className="mt-1 text-sm text-white/55">Immediately takes the live advertisement down for every visitor and restarts the timer.</p>
         <button
           className="btn-ghost mt-3 !border-rose-400/40 !text-rose-300"
-          onClick={() => {
-            const word = prompt('Type RESET to clear the billboard immediately.')
-            if (word === 'RESET') {
-              const reason = prompt('Reason (for the audit log)?') ?? ''
-              void run('Billboard reset', () => emergencyReset(session, reason))
-            }
+          onClick={async () => {
+            const reason = await dialog.ask({
+              title: 'Emergency billboard reset',
+              message: 'The live advertisement is taken down for every visitor immediately and its public files are deleted. The timer restarts.',
+              input: { label: 'Reason (for the audit log)', required: true },
+              typeToConfirm: 'RESET',
+              confirmLabel: 'Reset billboard',
+              danger: true,
+            })
+            if (reason !== null) void run('Billboard reset', () => emergencyReset(session, reason))
           }}
         >
           Emergency billboard reset

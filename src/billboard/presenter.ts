@@ -5,7 +5,7 @@ import { OverlayPainter, emptyAnim, type OverlayAnim } from './overlayPainter'
 import { createLedUniforms, type LedUniforms } from './ledMaterial'
 import { ensureFontsFor, fontsReady } from '../lib/fonts'
 
-type Phase = 'empty' | 'loading' | 'video' | 'reveal' | 'hold' | 'outro' | 'still'
+export type Phase = 'empty' | 'loading' | 'video' | 'reveal' | 'hold' | 'outro' | 'still'
 
 interface LoadedMedia {
   kind: 'image' | 'video'
@@ -100,6 +100,13 @@ export class BillboardPresenter {
 
   get currentPhase(): Phase {
     return this.phase
+  }
+
+  /** Read-only playback snapshot for UI (editor timeline). */
+  get playback(): { kind: 'image' | 'video' | 'none'; time: number; duration: number } {
+    const v = this.media?.video
+    if (v) return { kind: 'video', time: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0 }
+    return { kind: this.media ? 'image' : 'none', time: 0, duration: 0 }
   }
 
   get currentContent(): BillboardContent | null {

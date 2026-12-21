@@ -12,7 +12,7 @@ const DEG = Math.PI / 180
 /** The submitter's ad on the real curved billboard model. */
 export default function Preview3D({ presenter, timer }: { presenter: BillboardPresenter; timer: React.RefObject<TimerSource> }) {
   const [tx, ty, tz] = BILLBOARD_FOCUS
-  const d = 33
+  const d = 46
   return (
     <Canvas
       dpr={[1, 1.75]}
@@ -23,13 +23,18 @@ export default function Preview3D({ presenter, timer }: { presenter: BillboardPr
     >
       <Atmosphere shadows={false} clouds />
       <MainBuilding />
+      {/* street surface so the tower does not float in the wider framing */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
+        <circleGeometry args={[140, 48]} />
+        <meshStandardMaterial color="#241c27" roughness={0.95} />
+      </mesh>
       <Billboard3D presenter={presenter} timer={timer} />
       <OrbitControls
         target={[tx, ty, tz]}
         enablePan={false}
         enableDamping
-        minDistance={22}
-        maxDistance={46}
+        minDistance={26}
+        maxDistance={62}
         minPolarAngle={70 * DEG}
         maxPolarAngle={100 * DEG}
         minAzimuthAngle={10 * DEG}

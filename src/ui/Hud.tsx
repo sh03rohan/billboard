@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { LiveStatus } from '../hooks/useLiveBillboard'
 import { ListIcon, RecenterIcon } from './icons'
 
@@ -20,6 +21,13 @@ export function Hud({
   hidden: boolean
   webgl: boolean
 }) {
+  const [touch] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches)
+  const [hintTimedOut, setHintTimedOut] = useState(false)
+  useEffect(() => {
+    if (!showHint) return
+    const t = setTimeout(() => setHintTimedOut(true), 8000)
+    return () => clearTimeout(t)
+  }, [showHint])
   const statusLabel =
     status === 'unconfigured'
       ? 'Offline preview'
@@ -75,12 +83,24 @@ export function Hud({
           <button onClick={onRecenter} className="glass grid h-11 w-11 place-items-center rounded-full text-white/80 hover:text-white" aria-label="Recenter view on the billboard" title="Recenter view">
             <RecenterIcon />
           </button>
-          <p
-            className={`hidden text-xs font-semibold text-white/60 transition-opacity duration-700 sm:block ${showHint ? 'opacity-100' : 'opacity-0'}`}
-          >
-            Drag to look around · Scroll to zoom
-          </p>
+          {!touch && (
+            <p
+              className={`hidden text-xs font-semibold text-white/60 transition-opacity duration-700 sm:block ${showHint ? 'opacity-100' : 'opacity-0'}`}
+            >
+              Drag to look around · Scroll to zoom
+            </p>
+          )}
         </div>
+      )}
+      {/* touch screens: centred pill above the bottom controls, gone after the first gesture or 8 s */}
+      {webgl && touch && (
+        <p
+          className={`glass absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold text-white/80 transition-opacity duration-700 ${showHint && !hintTimedOut ? 'opacity-100' : 'opacity-0'}`}
+          style={{ bottom: 'calc(max(1rem, env(safe-area-inset-bottom)) + 4.25rem)' }}
+          aria-hidden={!showHint || hintTimedOut}
+        >
+          Drag to look around · Pinch to zoom
+        </p>
       )}
     </div>
   )
