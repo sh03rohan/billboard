@@ -9,4 +9,6 @@ createdb "$DB"
 trap 'dropdb --if-exists "$DB"' EXIT
 psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f supabase/tests/supabase_shim.sql >/dev/null
 for f in supabase/migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f "$f" >/dev/null 2>&1 || psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f "$f"; done
-psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f supabase/tests/workflow_test.sql | grep -E 'PASSED|ERROR' || true
+for t in supabase/tests/*_test.sql; do
+  psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1 | grep -E 'PASSED|ERROR' || true
+done

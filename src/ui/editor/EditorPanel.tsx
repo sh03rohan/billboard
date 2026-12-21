@@ -21,6 +21,7 @@ import { FieldsEditor, newField, type EditableField } from './FieldsEditor'
 import { MediaPicker } from './MediaPicker'
 import { PaymentStep } from './PaymentStep'
 import { PreviewPane } from './PreviewPane'
+import { ShareTracking } from '../track/ShareTracking'
 import { releaseMedia, type ProbedMedia } from './mediaProbe'
 
 type Step = 'compose' | 'uploading' | 'payment' | 'submitted' | 'resuming'
@@ -398,6 +399,7 @@ export default function EditorPanel({
                   <p className="mt-1 text-sm text-white/55">Your design is uploaded and saved. Complete the payment to send it for review.</p>
                 </div>
                 <PaymentStep adId={submission.id} token={submission.token} info={submission.info} onPaid={() => setStep('submitted')} />
+                <ShareTracking id={submission.id} token={submission.token} reference={submission.info.reference_code} />
               </div>
             )}
 
@@ -412,7 +414,7 @@ export default function EditorPanel({
                   every visitor and the timer restarts at 00.
                 </p>
                 <p className="font-mono text-ember-300">Reference {submission.info.reference_code}</p>
-                <p className="text-xs text-white/40">Track it any time from “My submissions” at the top right.</p>
+                <ShareTracking id={submission.id} token={submission.token} reference={submission.info.reference_code} />
                 <button className="btn-primary" onClick={onClose}>Back to the city</button>
               </div>
             )}

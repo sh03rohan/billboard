@@ -292,9 +292,15 @@ function StatusChip({ s }: { s: string }) {
 function MediaPreview({ ad }: { ad: AdminAd }) {
   const [url, setUrl] = useState<string | null>(ad.media_url)
   useEffect(() => {
-    if (ad.media_url) return
+    if (ad.media_url || ad.files_purged_at) return
     void signedMediaUrl(ad.submission_media_path).then(setUrl)
   }, [ad.media_url, ad.submission_media_path])
+  if (ad.files_purged_at)
+    return (
+      <div className="grid aspect-[3.2/1] place-items-center rounded-xl bg-black/60 px-4 text-center text-xs text-white/45">
+        Media deleted by automatic cleanup on {new Date(ad.files_purged_at).toLocaleDateString()} (retention period ended)
+      </div>
+    )
   if (!url) return <div className="grid aspect-[3.2/1] place-items-center rounded-xl bg-black/60 text-xs text-white/40">No media</div>
   return ad.media_type === 'video' ? (
     <video src={url} controls muted playsInline className="aspect-[3.2/1] w-full rounded-xl bg-black object-cover" />
@@ -655,6 +661,10 @@ function SettingsPanel({ run }: { run: (label: string, fn: () => Promise<unknown
         {num('min_video_seconds', 'Min video duration', 1, 's')}
         {num('max_video_seconds', 'Max video duration', 1, 's')}
         {num('default_info_seconds', 'Default info screen duration', 1, 's')}
+        <p className="pt-2 text-xs font-extrabold uppercase tracking-[0.18em] text-white/45 sm:col-span-2">Automatic cleanup (runs hourly)</p>
+        {num('stale_upload_hours', 'Delete unfinished uploads after', 1, 'hours')}
+        {num('unpaid_days', 'Delete unpaid submissions after', 1, 'days')}
+        {num('file_retention_days', 'Delete media of rejected / replaced / removed ads after', 1, 'days')}
         <div className="flex items-end sm:col-span-2">
           <button className="btn-primary">Save settings</button>
         </div>

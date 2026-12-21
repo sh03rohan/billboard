@@ -28,6 +28,7 @@ export interface AdminAd {
   moderated_at: string | null
   published_at: string | null
   created_at: string
+  files_purged_at: string | null
 }
 
 export interface AdminPayment {
@@ -56,7 +57,7 @@ export interface AuditEntry {
 
 // Explicit column list: the token/IP hashes are not readable by admins either.
 const AD_COLUMNS =
-  'id,title,description,media_type,media_url,poster_url,submission_media_path,submission_poster_path,media_mime,media_bytes,media_duration_s,media_width,media_height,custom_fields,cta_text,website_url,contact_info,info_display_seconds,status,reference_code,moderation_note,moderated_at,published_at,created_at'
+  'id,title,description,media_type,media_url,poster_url,submission_media_path,submission_poster_path,media_mime,media_bytes,media_duration_s,media_width,media_height,custom_fields,cta_text,website_url,contact_info,info_display_seconds,status,reference_code,moderation_note,moderated_at,published_at,created_at,files_purged_at'
 
 function sb() {
   const c = getSupabase()

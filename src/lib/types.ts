@@ -37,6 +37,9 @@ export interface PublicSettings {
   min_video_seconds: number
   default_info_seconds: number
   submissions_open: boolean
+  stale_upload_hours?: number
+  unpaid_days?: number
+  file_retention_days?: number
 }
 
 export const DEFAULT_SETTINGS: PublicSettings = {

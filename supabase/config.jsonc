@@ -456,7 +456,8 @@
     "submit-ad": { "verify_jwt": false },
     "bkash-checkout": { "verify_jwt": false },
     "bkash-callback": { "verify_jwt": false },
-    "admin-actions": { "verify_jwt": false }
+    "admin-actions": { "verify_jwt": false },
+    "cleanup": { "verify_jwt": false }
   },
 
   "edge_runtime": {

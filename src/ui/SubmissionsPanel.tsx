@@ -3,16 +3,9 @@ import { useDialogFocus } from '../hooks/useDialogFocus'
 import { ApiError, fetchSubmissionStatus, forgetSubmission, loadStoredSubmissions, type StoredSubmission } from '../lib/api'
 import type { SubmissionStatus } from '../lib/types'
 import { CloseIcon } from './icons'
+import { STATUS_LABELS as LABELS } from './statusLabels'
+import { ShareTracking } from './track/ShareTracking'
 
-const LABELS: Record<string, { text: string; tone: string }> = {
-  awaiting_media: { text: 'Upload incomplete', tone: 'bg-white/10 text-white/70' },
-  pending_payment: { text: 'Awaiting payment', tone: 'bg-ember-400/20 text-ember-300' },
-  pending_review: { text: 'In review', tone: 'bg-neon-violet/20 text-[#c9adff]' },
-  published: { text: 'Live now', tone: 'bg-emerald-400/20 text-emerald-300' },
-  superseded: { text: 'Was live · replaced', tone: 'bg-white/10 text-white/60' },
-  rejected: { text: 'Rejected', tone: 'bg-rose-500/20 text-rose-300' },
-  removed: { text: 'Removed', tone: 'bg-rose-500/20 text-rose-300' },
-}
 
 export default function SubmissionsPanel({ onClose, onResume }: { onClose: () => void; onResume: (id: string) => void }) {
   const [items, setItems] = useState<StoredSubmission[]>(loadStoredSubmissions)
@@ -72,6 +65,12 @@ export default function SubmissionsPanel({ onClose, onResume }: { onClose: () =>
                   </p>
                 )}
                 {ok?.moderation_note && <p className="mt-2 text-xs text-rose-200/80">Note: {ok.moderation_note}</p>}
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-xs font-bold text-white/60 hover:text-white">Tracking link for other devices</summary>
+                  <div className="mt-2">
+                    <ShareTracking id={s.id} token={s.token} reference={s.reference} compact />
+                  </div>
+                </details>
                 <div className="mt-3 flex gap-2">
                   {ok?.status === 'pending_payment' && (
                     <button className="btn-primary !py-1.5 text-xs" onClick={() => onResume(s.id)}>

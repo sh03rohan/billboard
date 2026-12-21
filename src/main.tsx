@@ -6,6 +6,7 @@ import './lib/fonts'
 import { ViceboardApp } from './ViceboardApp'
 
 const AdminApp = lazy(() => import('./admin/AdminApp'))
+const TrackPage = lazy(() => import('./ui/track/TrackPage'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -17,6 +18,14 @@ createRoot(document.getElementById('root')!).render(
           element={
             <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading admin…</div>}>
               <AdminApp />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/track/:id"
+          element={
+            <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading…</div>}>
+              <TrackPage />
             </Suspense>
           }
         />
