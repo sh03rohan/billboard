@@ -3,7 +3,7 @@ import gsap from 'gsap'
 import { OVERLAY_H, OVERLAY_W, SCREEN_ASPECT, type BillboardContent } from './constants'
 import { OverlayPainter, emptyAnim, type OverlayAnim } from './overlayPainter'
 import { createLedUniforms, type LedUniforms } from './ledMaterial'
-import { fontsReady } from '../lib/fonts'
+import { ensureFontsFor, fontsReady } from '../lib/fonts'
 
 type Phase = 'empty' | 'loading' | 'video' | 'reveal' | 'hold' | 'outro' | 'still'
 
@@ -121,6 +121,7 @@ export class BillboardPresenter {
       if (next && this.content && JSON.stringify(next) !== JSON.stringify(this.content)) {
         this.content = next
         this.overlay.setContent(next)
+        this.loadScriptFonts(next)
         this.dirty = true
       }
       return
@@ -161,11 +162,21 @@ export class BillboardPresenter {
     if (this.phase === 'still') this.startStillCycle(0)
   }
 
+  private loadScriptFonts(c: BillboardContent) {
+    const text = [c.title, c.description, c.cta_text, c.contact_info ?? '', ...c.custom_fields.flatMap((f) => [f.label, f.value])].join(' ')
+    void ensureFontsFor(text).then((loaded) => {
+      if (!loaded || this.disposed || this.content !== c) return
+      this.overlay.relayout()
+      this.dirty = true
+    })
+  }
+
   /** Updates text/fields of the current content without reloading media. */
   updateText(next: BillboardContent) {
     if (!this.content) return this.setContent(next)
     this.content = { ...next, media: this.content.media, key: this.content.key }
     this.overlay.setContent(this.content)
+    this.loadScriptFonts(this.content)
     this.dirty = true
   }
 
@@ -174,6 +185,7 @@ export class BillboardPresenter {
     this.releaseMedia()
     this.content = next
     this.overlay.setContent(next)
+    if (next) this.loadScriptFonts(next)
     this.resetAnim()
     this.uniforms.uHasMedia.value = 0
     this.uniforms.uHouse.value = next?.house ? 1 : 0
@@ -223,6 +235,18 @@ export class BillboardPresenter {
 
   private async loadVideo(next: BillboardContent, token: number) {
     const m = next.media!
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    if (conn?.saveData && m.posterUrl && /^https?:/i.test(m.url)) {
+      // Data Saver is on: show the poster with the normal reveal cycle and skip
+      // the video download entirely.
+      const img = await loadImage(m.posterUrl)
+      if (token !== this.loadToken) return
+      this.media = { kind: 'image', source: img, texture: imageTexture(img), aspect: img.naturalWidth / Math.max(1, img.naturalHeight) }
+      this.showMedia(this.media.texture, this.media.aspect)
+      this.fadeSwitchIn()
+      this.startStillCycle(3.5)
+      return
+    }
     // Poster first, so the screen is never black while the video buffers.
     let poster: LoadedMedia['poster']
     if (m.posterUrl) {

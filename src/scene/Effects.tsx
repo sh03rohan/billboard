@@ -11,12 +11,12 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
  * LED screen highlights, headlights, the sun) glow. Rendering is taken over
  * from R3F (useFrame priority 1).
  */
-export function Bloom({ strength = 0.5, radius = 0.55, threshold = 0.85 }) {
+export function Bloom({ strength = 0.5, radius = 0.55, threshold = 0.85, samples = 4 }) {
   const { gl, scene, camera, size, viewport } = useThree()
   const composer = useRef<EffectComposer | null>(null)
 
   useEffect(() => {
-    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples })
     const c = new EffectComposer(gl, rt)
     c.addPass(new RenderPass(scene, camera))
     c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), strength, radius, threshold))
@@ -26,7 +26,7 @@ export function Bloom({ strength = 0.5, radius = 0.55, threshold = 0.85 }) {
       composer.current = null
       c.dispose()
     }
-  }, [gl, scene, camera, strength, radius, threshold])
+  }, [gl, scene, camera, strength, radius, threshold, samples])
 
   useEffect(() => {
     composer.current?.setPixelRatio(viewport.dpr)

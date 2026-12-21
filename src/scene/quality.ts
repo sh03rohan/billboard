@@ -29,9 +29,9 @@ export function detectTier(): QualityTier {
 export function qualitySettings(tier: QualityTier): QualitySettings {
   switch (tier) {
     case 'low':
-      return { tier, dpr: [0.75, 1], shadows: false, bloom: false, cars: 6, palms: 10, skyline: 30, physicalPaint: false }
+      return { tier, dpr: [1, 1.5], shadows: false, bloom: false, cars: 6, palms: 10, skyline: 30, physicalPaint: false }
     case 'medium':
-      return { tier, dpr: [1, 1.5], shadows: false, bloom: true, cars: 10, palms: 16, skyline: 48, physicalPaint: false }
+      return { tier, dpr: [1, 1.75], shadows: false, bloom: true, cars: 10, palms: 16, skyline: 48, physicalPaint: false }
     default:
       return { tier, dpr: [1, 2], shadows: true, bloom: true, cars: 16, palms: 22, skyline: 70, physicalPaint: true }
   }

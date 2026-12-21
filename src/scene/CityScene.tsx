@@ -38,7 +38,9 @@ export function CityScene({
 }: CitySceneProps) {
   const [dprScale, setDprScale] = useState(1)
   const [bloom, setBloom] = useState(quality.bloom)
-  const dpr: [number, number] = [quality.dpr[0] * dprScale, quality.dpr[1] * dprScale]
+  // adaptive scaling may lower resolution, but never below 0.85x (text on the
+  // billboard turns to mush below that)
+  const dpr: [number, number] = [Math.max(0.85, quality.dpr[0] * dprScale), Math.max(0.85, quality.dpr[1] * dprScale)]
 
   return (
     <Canvas
@@ -76,7 +78,7 @@ export function CityScene({
         <Traffic count={reducedMotion ? Math.ceil(quality.cars / 2) : quality.cars} physicalPaint={quality.physicalPaint} />
       </Suspense>
       <CameraRig resetSignal={resetSignal} reducedMotion={reducedMotion} onInteract={onInteract} />
-      {bloom && <Bloom strength={quality.tier === 'high' ? 0.6 : 0.5} threshold={1.0} radius={0.6} />}
+      {bloom && <Bloom strength={quality.tier === 'high' ? 0.6 : 0.5} threshold={1.0} radius={0.6} samples={quality.tier === 'high' ? 4 : 2} />}
     </Canvas>
   )
 }

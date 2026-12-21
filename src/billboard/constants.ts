@@ -58,8 +58,8 @@ export interface BillboardContent {
   house?: boolean
 }
 
-export const FONT_DISPLAY = `'Anton', 'Hind Siliguri', 'Impact', sans-serif`
-export const FONT_BODY = `'Manrope Variable', 'Hind Siliguri', 'Segoe UI', system-ui, sans-serif`
+export const FONT_DISPLAY = `'Anton', 'VB Taka', 'Hind Siliguri', 'Impact', sans-serif`
+export const FONT_BODY = `'Manrope Variable', 'VB Taka', 'Hind Siliguri', 'Segoe UI', system-ui, sans-serif`
 export const FONT_MONO = `'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', monospace`
 
 export const AMBER = '#ffad3b'

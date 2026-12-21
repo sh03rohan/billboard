@@ -1,8 +1,19 @@
 @import 'tailwindcss';
 
+/* Just the ৳ glyph (732 bytes, subset of Hind Siliguri, SIL OFL), so a price
+   label does not pull the full 75 KB Bengali font. Hind Siliguri is still used
+   for real Bengali text and only downloads when such text appears. */
+@font-face {
+  font-family: 'VB Taka';
+  src: url('./assets/fonts/taka-symbol.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+09F3;
+}
+
 @theme {
-  --font-sans: 'Manrope Variable', 'Hind Siliguri', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Anton', 'Hind Siliguri', Impact, sans-serif;
+  --font-sans: 'Manrope Variable', 'VB Taka', 'Hind Siliguri', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Anton', 'VB Taka', 'Hind Siliguri', Impact, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 
   --color-ink-950: #07040a;
