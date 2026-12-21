@@ -29,6 +29,11 @@ Deno.test('content: rejects missing title, long text, bad URLs and javascript: l
   assert(errors.title && errors.description && errors.website_url && errors.cta_text)
   assert(!isValidHttpUrl(normalizeUrl('javascript:alert(1)')))
   assert(!isValidHttpUrl('https://localhost'))
+  assert(!isValidHttpUrl('https://www..example.com'))
+  assert(!isValidHttpUrl('https://-bad.example.com'))
+  assert(!isValidHttpUrl('https://example.'))
+  assert(isValidHttpUrl('https://shop.example.com.bd/offer?x=1'))
+  assert(isValidHttpUrl('http://my-brand.vercel.app'))
 })
 
 Deno.test('content: half-filled custom fields are flagged', () => {

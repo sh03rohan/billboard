@@ -70,7 +70,11 @@ export function normalizeUrl(raw: string): string {
 export function isValidHttpUrl(raw: string): boolean {
   try {
     const u = new URL(raw)
-    return (u.protocol === 'http:' || u.protocol === 'https:') && !!u.hostname && u.hostname.includes('.') && !/\s/.test(raw)
+    // every hostname label must be non-empty (rejects "www..example.com"),
+    // and there must be a dot-separated TLD of letters
+    const host = u.hostname
+    const labelsOk = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(host) || /^xn--/i.test(host.split('.').pop() ?? '')
+    return (u.protocol === 'http:' || u.protocol === 'https:') && labelsOk && !/\s/.test(raw)
   } catch {
     return false
   }
