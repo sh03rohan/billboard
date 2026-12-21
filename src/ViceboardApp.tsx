@@ -75,7 +75,7 @@ export function ViceboardApp() {
   const modalOpen = editorOpen || submissionsOpen
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-ink-950">
+    <main className="relative h-full w-full overflow-hidden bg-ink-950">
       {!presenter ? null : hasWebGL ? (
         <Suspense fallback={null}>
           <CityScene
@@ -130,7 +130,7 @@ export function ViceboardApp() {
         </div>
       )}
 
-      {!modalOpen && <EditButton onClick={openEditor} />}
+      <EditButton onClick={openEditor} />
 
       <PaymentReturnBanner
         onTrack={() => {
@@ -167,6 +167,6 @@ export function ViceboardApp() {
           />
         )}
       </Suspense>
-    </div>
+    </main>
   )
 }

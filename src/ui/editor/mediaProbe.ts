@@ -62,7 +62,7 @@ export async function probeMedia(file: File): Promise<ProbedMedia> {
         i.src = url
       })
       if (img.naturalWidth < 400 || img.naturalHeight < 150)
-        throw new MediaError('The image is too small. Use at least 1280 × 400 pixels for a crisp billboard.')
+        throw new MediaError('The image is too small (minimum 400 × 150 pixels). For a crisp billboard use 1920 × 600 or larger.')
       return {
         file,
         kind: 'image',

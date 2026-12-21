@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useDialogFocus } from '../hooks/useDialogFocus'
 import { ApiError, fetchSubmissionStatus, forgetSubmission, loadStoredSubmissions, type StoredSubmission } from '../lib/api'
 import type { SubmissionStatus } from '../lib/types'
 import { CloseIcon } from './icons'
@@ -15,6 +16,8 @@ const LABELS: Record<string, { text: string; tone: string }> = {
 
 export default function SubmissionsPanel({ onClose, onResume }: { onClose: () => void; onResume: (id: string) => void }) {
   const [items, setItems] = useState<StoredSubmission[]>(loadStoredSubmissions)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
   const [status, setStatus] = useState<Record<string, SubmissionStatus | { error: string }>>({})
 
   useEffect(() => {
@@ -32,7 +35,7 @@ export default function SubmissionsPanel({ onClose, onResume }: { onClose: () =>
   }, [onClose])
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-ink-950/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="subs-title" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-ink-950/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="subs-title" onClick={onClose} ref={dialogRef} tabIndex={-1}>
       <div className="glass h-full w-full max-w-md overflow-y-auto p-5 animate-rise sm:m-4 sm:h-auto sm:max-h-[calc(100%-2rem)] sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
           <h2 id="subs-title" className="font-display text-2xl tracking-wide">My submissions</h2>

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePresenter } from '../../hooks/usePresenter'
+import { useDialogFocus } from '../../hooks/useDialogFocus'
 import type { BillboardContent } from '../../billboard/constants'
 import type { TimerSource } from '../../scene/Billboard3D'
 import { prefersReducedMotion, webglAvailable } from '../../scene/quality'
-import { LIMITS, validateContent, validateMedia, type FieldErrors } from '../../../supabase/functions/_shared/adRules.ts'
+import { LIMITS, isValidHttpUrl, normalizeUrl, validateContent, validateMedia, type FieldErrors } from '../../../supabase/functions/_shared/adRules.ts'
 import {
   ApiError,
   createSubmission,
@@ -74,6 +75,8 @@ export default function EditorPanel({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submission, setSubmission] = useState<{ id: string; token: string; info: PaymentInstructions } | null>(null)
   const abort = useRef<AbortController | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef, '#ad-title')
 
   const mediaRef = useRef(media)
   mediaRef.current = media
@@ -89,7 +92,8 @@ export default function EditorPanel({
         .filter((f) => f.label.trim() || f.value.trim())
         .map((f) => ({ label: f.label.trim() || 'Label', value: f.value.trim() || 'Value' })),
       cta_text: form.cta.trim(),
-      website_url: form.website.trim() ? (/^https?:\/\//i.test(form.website.trim()) ? form.website.trim() : `https://${form.website.trim()}`) : null,
+      // only a URL that would pass validation is previewed (no "www..x" domains)
+      website_url: isValidHttpUrl(normalizeUrl(form.website)) ? normalizeUrl(form.website) : null,
       contact_info: form.contact.trim() || null,
       info_display_seconds: form.infoSeconds,
       media: media ? { type: media.kind, url: media.url, posterUrl: media.posterUrl } : null,
@@ -219,7 +223,7 @@ export default function EditorPanel({
   const activeIndex = step === 'submitted' ? 2 : step === 'payment' ? 1 : 0
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink-950/75 backdrop-blur-sm sm:p-4 lg:p-6" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink-950/75 backdrop-blur-sm sm:p-4 lg:p-6" role="dialog" aria-modal="true" aria-labelledby="editor-title" ref={dialogRef} tabIndex={-1}>
       <div className="glass flex h-full w-full max-w-[1480px] flex-col overflow-hidden animate-rise sm:rounded-3xl">
         {/* header */}
         <div className="flex items-center gap-4 border-b border-white/8 px-4 py-3 sm:px-6 sm:py-4">

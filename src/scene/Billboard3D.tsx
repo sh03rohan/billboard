@@ -26,6 +26,7 @@ export interface TimerSource {
 }
 
 const BEZEL = 0.38
+const CLICK_SLOP_PX = 6
 const LIP = 0.32
 
 /**
@@ -195,7 +196,12 @@ export function Billboard3D({
       <mesh
         geometry={parts.screen}
         material={screenMat}
-        onClick={onScreenClick}
+        onClick={(e) => {
+          // A drag that starts and ends on the screen still fires click; only a
+          // pointer that barely moved (mouse or touch) counts as a tap.
+          if (e.delta > CLICK_SLOP_PX) return
+          onScreenClick?.(e)
+        }}
         onPointerOver={() => onScreenClick && (document.body.style.cursor = 'pointer')}
         onPointerOut={() => (document.body.style.cursor = '')}
       />

@@ -54,6 +54,7 @@ export function CityScene({
         gl.setClearColor('#120817')
         onReady?.()
       }}
+      role="img"
       aria-label="3D city street with the VICEBOARD curved LED billboard"
     >
       <PerformanceMonitor
