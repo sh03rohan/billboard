@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { facadeTextures, type FacadeStyle } from './textures'
+import { look } from './looks'
 
 /**
  * Box with world-space UVs (u along the facade, v up), so window textures
@@ -43,10 +44,11 @@ export function facadeMaterial(style: FacadeStyle, seed = 1, emissive = 1.5): TH
     const glassy = style === 'glass'
     const tower = style === 'tower'
     m = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(look.tint[style] ?? '#ffffff'),
       map: t.map,
       emissiveMap: t.emissiveMap,
       emissive: new THREE.Color('#ffffff'),
-      emissiveIntensity: emissive,
+      emissiveIntensity: emissive * look.windows,
       roughnessMap: t.roughnessMap,
       roughness: glassy ? 0.5 : tower ? 0.6 : 0.9,
       metalness: glassy ? 0.5 : tower ? 0.25 : 0.05,

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { look, lookSunDir } from './looks'
 
-export const SUN_DIR = new THREE.Vector3(0.9, 0.13, -0.55).normalize()
-export const FOG_COLOR = new THREE.Color('#4b2148')
+export const SUN_DIR = lookSunDir
+export const FOG_COLOR = new THREE.Color(look.fog[0])
 
 const skyVertex = /* glsl */ `
   varying vec3 vDir;
@@ -18,6 +19,10 @@ const skyFragment = /* glsl */ `
   uniform vec3 uSunDir;
   uniform float uTime;
   uniform float uClouds;
+  uniform vec3 uZenith;
+  uniform vec3 uUpper;
+  uniform vec3 uMid;
+  uniform vec3 uHorizon;
   varying vec3 vDir;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
@@ -37,10 +42,10 @@ const skyFragment = /* glsl */ `
     float h = d.y;
     float sd = max(dot(d, uSunDir), 0.0);
 
-    vec3 zenith  = vec3(0.045, 0.03, 0.13);
-    vec3 upper   = vec3(0.24, 0.07, 0.30);
-    vec3 mid     = vec3(0.72, 0.17, 0.38);
-    vec3 horizon = vec3(1.25, 0.46, 0.22);
+    vec3 zenith  = uZenith;
+    vec3 upper   = uUpper;
+    vec3 mid     = uMid;
+    vec3 horizon = uHorizon;
 
     // horizon glow is strongest towards the sun
     float sunSide = pow(sd, 1.6);
@@ -79,6 +84,10 @@ export function createSkyMaterial(clouds = 1) {
       uSunDir: { value: SUN_DIR.clone() },
       uTime: { value: 0 },
       uClouds: { value: clouds },
+      uZenith: { value: new THREE.Vector3(...look.sky.zenith) },
+      uUpper: { value: new THREE.Vector3(...look.sky.upper) },
+      uMid: { value: new THREE.Vector3(...look.sky.mid) },
+      uHorizon: { value: new THREE.Vector3(...look.sky.horizon) },
     },
     vertexShader: skyVertex,
     fragmentShader: skyFragment,
@@ -112,8 +121,8 @@ export function Atmosphere({ shadows, clouds }: { shadows: boolean; clouds: bool
     envScene.add(ground)
     const rt = pmrem.fromScene(envScene, 0.015)
     scene.environment = rt.texture
-    scene.environmentIntensity = 0.85
-    scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), 0.0052)
+    scene.environmentIntensity = look.envIntensity
+    scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), look.fog[1])
     return () => {
       scene.environment = null
       scene.fog = null
@@ -139,12 +148,12 @@ export function Atmosphere({ shadows, clouds }: { shadows: boolean; clouds: bool
       <mesh material={skyMat} frustumCulled={false} renderOrder={-1000}>
         <sphereGeometry args={[900, 48, 24]} />
       </mesh>
-      <hemisphereLight args={['#8f7fc4', '#6a3a22', 1.05]} />
+      <hemisphereLight args={look.hemi} />
       <directionalLight
         ref={sunRef}
         position={sunPos}
-        intensity={3.6}
-        color="#ffa860"
+        intensity={look.sunIntensity}
+        color={look.sunColor}
         castShadow={shadows}
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -158,7 +167,7 @@ export function Atmosphere({ shadows, clouds }: { shadows: boolean; clouds: bool
         shadow-normalBias={0.04}
       />
       {/* cool magenta fill from the street side, shapes the facades facing the camera */}
-      <directionalLight position={[60, 30, 80]} intensity={0.65} color="#ff6fb5" />
+      <directionalLight position={[60, 30, 80]} intensity={look.fill[1]} color={look.fill[0]} />
     </>
   )
 }

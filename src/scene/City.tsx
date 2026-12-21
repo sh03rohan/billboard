@@ -12,6 +12,7 @@ import {
 } from './textures'
 import { CURB_H, ROAD_A0, ROAD_A1, ROAD_B0, ROAD_B1, WORLD } from './layout'
 import type { FacadeStyle } from './textures'
+import { look } from './looks'
 
 interface BuildingSpec {
   x0: number
@@ -181,9 +182,9 @@ function Roads() {
       const m = new THREE.MeshStandardMaterial({
         map: asphalt.map.clone(),
         roughnessMap: asphalt.roughnessMap.clone(),
-        roughness: 0.92,
+        roughness: look.road.roughness,
         metalness: 0.0,
-        envMapIntensity: 0.5,
+        envMapIntensity: look.road.env,
       })
       m.map!.repeat.set(lenX / 8, lenZ / 8)
       m.roughnessMap!.repeat.set(lenX / 8, lenZ / 8)

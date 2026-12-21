@@ -12,6 +12,7 @@ import { MainBuilding } from './MainBuilding'
 import { Palms, PlazaFurniture, StreetLights, TrafficSignals } from './StreetProps'
 import { Traffic } from './Traffic'
 import type { QualitySettings } from './quality'
+import { look } from './looks'
 
 export interface CitySceneProps {
   presenter: BillboardPresenter
@@ -52,7 +53,7 @@ export function CityScene({
       camera={{ fov: 40, near: 1, far: 2400, position: [80, 40, 90] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.NeutralToneMapping
-        gl.toneMappingExposure = 1.0
+        gl.toneMappingExposure = look.exposure
         gl.setClearColor('#120817')
         onReady?.()
       }}
@@ -78,7 +79,7 @@ export function CityScene({
         <Traffic count={reducedMotion ? Math.ceil(quality.cars / 2) : quality.cars} physicalPaint={quality.physicalPaint} />
       </Suspense>
       <CameraRig resetSignal={resetSignal} reducedMotion={reducedMotion} onInteract={onInteract} />
-      {bloom && <Bloom strength={quality.tier === 'high' ? 0.6 : 0.5} threshold={1.0} radius={0.6} samples={quality.tier === 'high' ? 4 : 2} />}
+      {bloom && <Bloom strength={quality.tier === 'high' ? look.bloom : look.bloom * 0.85} threshold={1.0} radius={0.6} samples={quality.tier === 'high' ? 4 : 2} />}
     </Canvas>
   )
 }
