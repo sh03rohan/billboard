@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { LANES, STOP_FAR, STOP_NEAR, signalState } from './layout'
 import { glowTexture, rng } from './textures'
+import { VEHICLE_DESIGNS, type Design, type Slot } from './vehicleDesigns'
+import { vehicleMaterials } from './vehicleMaterials'
 
 type LaneKey = keyof typeof LANES
 interface LaneDef {
@@ -17,58 +19,142 @@ const LANE_DEFS: Record<LaneKey, LaneDef> = {
   bSouth: { axis: 'z', dir: 1, signal: 'b', stop: STOP_NEAR },
   bNorth: { axis: 'z', dir: -1, signal: 'b', stop: STOP_FAR },
 }
-
 const RANGE = 210
-const CAR_LEN = 4.6
-const PAINTS = ['#f4f1ec', '#0f0f14', '#e63b7a', '#2bb3b1', '#f2a33a', '#6a4cff', '#c9ccd4', '#b3122e', '#f7d046']
 
-interface Car {
-  group: THREE.Group
+type Kind = keyof typeof VEHICLE_DESIGNS
+interface KindSpec {
+  weight: number
+  vmax: [number, number] // m/s range
+  accel: number // m/s²
+  brake: number // comfortable deceleration, m/s²
+  paints: string[]
+  accents: string[]
+  beam: number // headlight beam width (0 = none)
+}
+const CAR_PAINTS = ['#f4f1ec', '#0f0f14', '#e63b7a', '#2bb3b1', '#f2a33a', '#6a4cff', '#c9ccd4', '#b3122e', '#1f4e8c', '#3d5a40']
+const KINDS: Record<Kind, KindSpec> = {
+  sedan: { weight: 30, vmax: [10, 14], accel: 2.6, brake: 4.5, paints: CAR_PAINTS, accents: ['#ffffff'], beam: 3.2 },
+  suv: { weight: 16, vmax: [10, 13.5], accel: 2.4, brake: 4.5, paints: CAR_PAINTS, accents: ['#ffffff'], beam: 3.3 },
+  taxi: { weight: 8, vmax: [10, 14], accel: 2.8, brake: 4.5, paints: ['#f7c600'], accents: ['#ffffff'], beam: 3.2 },
+  pickup: { weight: 9, vmax: [10, 13], accel: 2.3, brake: 4.3, paints: ['#20242c', '#b3122e', '#c9ccd4', '#2f4858', '#f4f1ec'], accents: ['#ffffff'], beam: 3.4 },
+  deliveryVan: { weight: 7, vmax: [9, 12], accel: 1.9, brake: 4, paints: ['#2f6fd8', '#e63b7a', '#2bb3b1', '#3d5a40'], accents: ['#f7d046', '#ffffff', '#ff8f6b'], beam: 3.4 },
+  boxTruck: { weight: 5, vmax: [8, 10.5], accel: 1.3, brake: 3.5, paints: ['#f2a33a', '#f4f1ec', '#2f4858', '#b3122e'], accents: ['#6a4cff', '#2bb3b1', '#e63b7a'], beam: 3.6 },
+  cityBus: { weight: 3, vmax: [8, 10], accel: 1.1, brake: 3.2, paints: ['#16a0a6'], accents: ['#ff4f8b'], beam: 3.8 },
+  motorcycle: { weight: 8, vmax: [11, 15], accel: 3.6, brake: 5.5, paints: ['#b3122e', '#0f0f14', '#2f6fd8', '#f2a33a', '#c9ccd4'], accents: ['#ffffff'], beam: 1.6 },
+  scooter: { weight: 6, vmax: [8, 11], accel: 2.6, brake: 5, paints: ['#2bb3b1', '#f4f1ec', '#e63b7a', '#f7d046'], accents: ['#e63b7a', '#2f6fd8'], beam: 1.4 },
+}
+const MAX_BUSES = (count: number) => (count < 14 ? 1 : 2)
+const SHIRTS = ['#d8d0c0', '#3a8fd8', '#e8506e', '#f2b33a', '#5bb89a', '#1d1d24', '#f4f1ec']
+const SKINS = ['#8d5a3b', '#a8714a', '#c68b5e', '#6b4226', '#e0b08a']
+
+/** Slots whose colour varies per vehicle (driven by instanceColor on a white material). */
+const PER_INSTANCE: Slot[] = ['paint', 'accent', 'tail', 'shirt', 'skin']
+const SHADOW_SLOTS: Slot[] = ['paint', 'white', 'tire']
+
+interface Vehicle {
+  kind: Kind
+  slot: number // instance index within its kind
   lane: LaneKey
-  offset: number // lateral coordinate
+  offset: number
   pos: number
   v: number
   vmax: number
-  tail: THREE.MeshBasicMaterial
+  len: number
 }
 
-/** Side-profile shape extruded across the car's width (x = length, y = height). */
-function profile(points: [number, number][], depth: number, bevel: number): THREE.BufferGeometry {
-  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)))
-  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 4 })
-  g.translate(0, 0, -depth / 2)
-  g.computeVertexNormals()
-  return g
-}
-
-export function carGeometries() {
-  // sedan: body up to the beltline, glass greenhouse on top, painted roof panel
-  const body = profile([[-2.32, 0.36], [2.28, 0.36], [2.36, 0.6], [2.2, 0.79], [0.95, 0.9], [-1.95, 0.96], [-2.32, 0.86]], 1.66, 0.07)
-  const cabin = profile([[0.95, 0.9], [0.22, 1.36], [-1.12, 1.36], [-1.88, 0.95]], 1.52, 0.04)
-  const roof = new THREE.BoxGeometry(1.36, 0.06, 1.5).translate(-0.45, 1.41, 0)
-  // SUV / taxi-van: taller, boxier
-  const suvBody = profile([[-2.4, 0.4], [2.34, 0.4], [2.42, 0.72], [2.26, 0.98], [1.15, 1.06], [-2.3, 1.1], [-2.42, 1.0]], 1.76, 0.08)
-  const suvCabin = profile([[1.15, 1.06], [0.5, 1.6], [-2.2, 1.6], [-2.3, 1.1]], 1.62, 0.04)
-  const suvRoof = new THREE.BoxGeometry(2.6, 0.07, 1.62).translate(-0.85, 1.65, 0)
-  const wheel = new THREE.CylinderGeometry(0.37, 0.37, 0.3, 18).rotateX(Math.PI / 2)
-  const rim = new THREE.CylinderGeometry(0.22, 0.22, 0.32, 12).rotateX(Math.PI / 2)
-  const lamp = new THREE.BoxGeometry(0.06, 0.13, 0.42)
-  return { body, cabin, roof, suvBody, suvCabin, suvRoof, wheel, rim, lamp }
+/** Deterministic mix of vehicle kinds by weight (buses capped). */
+function pickKinds(count: number, r: () => number): Kind[] {
+  const kinds = Object.keys(KINDS) as Kind[]
+  const total = kinds.reduce((a, k) => a + KINDS[k].weight, 0)
+  const out: Kind[] = []
+  let buses = 0
+  for (let i = 0; i < count; i++) {
+    let x = r() * total
+    let k: Kind = 'sedan'
+    for (const kk of kinds) {
+      x -= KINDS[kk].weight
+      if (x <= 0) {
+        k = kk
+        break
+      }
+    }
+    if (k === 'cityBus' && buses >= MAX_BUSES(count)) k = 'sedan'
+    if (k === 'cityBus') buses++
+    out.push(k)
+  }
+  return out
 }
 
 export function Traffic({ count, physicalPaint }: { count: number; physicalPaint: boolean }) {
-  const shared = useMemo(() => {
-    const geos = carGeometries()
-    const paints = PAINTS.map((c) =>
-      physicalPaint
-        ? new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 })
-        : new THREE.MeshStandardMaterial({ color: c, metalness: 0.55, roughness: 0.3 }),
-    )
-    const glass = new THREE.MeshStandardMaterial({ color: '#0b0c12', metalness: 0.9, roughness: 0.06, envMapIntensity: 1.6 })
-    const tire = new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.9 })
-    const rim = new THREE.MeshStandardMaterial({ color: '#b8bcc4', metalness: 0.9, roughness: 0.3 })
-    const head = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff3df').multiplyScalar(5), toneMapped: false })
-    const beam = new THREE.MeshBasicMaterial({
+  const built = useMemo(() => {
+    const r = rng(99)
+    const kindsList = pickKinds(count, r)
+    const laneKeys = Object.keys(LANES) as LaneKey[]
+    const perKind = new Map<Kind, number>()
+    const vehicles: Vehicle[] = kindsList.map((kind, i) => {
+      const slot = perKind.get(kind) ?? 0
+      perKind.set(kind, slot + 1)
+      const lane = laneKeys[i % laneKeys.length]
+      const spec = KINDS[kind]
+      const vmax = spec.vmax[0] + r() * (spec.vmax[1] - spec.vmax[0])
+      return {
+        kind,
+        slot,
+        lane,
+        offset: LANES[lane][Math.floor(i / laneKeys.length) % 2],
+        pos: -RANGE + ((i * 37.3 + r() * 20) % (RANGE * 2)),
+        v: vmax * 0.7,
+        vmax,
+        len: 0,
+      }
+    })
+
+    // shared materials: white base so instance colours carry paint / tail brightness
+    const base = vehicleMaterials('#ffffff', '#ffffff', true, physicalPaint)
+    base.tail = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false })
+    base.shirt = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 })
+    base.skin = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 })
+
+    const designs = new Map<Kind, Design>()
+    const meshes = new Map<Kind, { slot: Slot; mesh: THREE.InstancedMesh }[]>()
+    const c = new THREE.Color()
+    for (const [kind, n] of perKind) {
+      const d = VEHICLE_DESIGNS[kind]()
+      designs.set(kind, d)
+      const list: { slot: Slot; mesh: THREE.InstancedMesh }[] = []
+      for (const slot of Object.keys(d.parts) as Slot[]) {
+        const mesh = new THREE.InstancedMesh(d.parts[slot]!, base[slot], n)
+        mesh.frustumCulled = false
+        mesh.castShadow = SHADOW_SLOTS.includes(slot)
+        mesh.receiveShadow = slot !== 'glass'
+        if (slot === 'glass') mesh.renderOrder = 2
+        list.push({ slot, mesh })
+      }
+      meshes.set(kind, list)
+    }
+    // per-vehicle colours
+    for (const veh of vehicles) {
+      const spec = KINDS[veh.kind]
+      veh.len = designs.get(veh.kind)!.length
+      const paint = spec.paints[Math.floor(r() * spec.paints.length)]
+      const accent = spec.accents[Math.floor(r() * spec.accents.length)]
+      const shirt = SHIRTS[Math.floor(r() * SHIRTS.length)]
+      const skin = SKINS[Math.floor(r() * SKINS.length)]
+      for (const { slot, mesh } of meshes.get(veh.kind)!) {
+        if (!PER_INSTANCE.includes(slot)) continue
+        if (slot === 'paint') c.set(paint)
+        else if (slot === 'accent') c.set(accent)
+        else if (slot === 'shirt') c.set(shirt)
+        else if (slot === 'skin') c.set(skin)
+        else c.setRGB(1, 0.08, 0.15).multiplyScalar(1.6)
+        mesh.setColorAt(veh.slot, c)
+      }
+    }
+    for (const list of meshes.values()) for (const { mesh } of list) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+
+    // headlight beams on the road (one instanced quad for all vehicles)
+    const beamGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+    const beamMat = new THREE.MeshBasicMaterial({
       map: glowTexture(),
       color: new THREE.Color('#ffe6c4').multiplyScalar(0.5),
       transparent: true,
@@ -76,125 +162,90 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
       depthWrite: false,
       toneMapped: false,
     })
-    const beamGeo = new THREE.PlaneGeometry(7, 3.2).rotateX(-Math.PI / 2)
-    return { geos, paints, glass, tire, rim, head, beam, beamGeo }
-  }, [physicalPaint])
+    const beams = new THREE.InstancedMesh(beamGeo, beamMat, vehicles.length)
+    beams.frustumCulled = false
 
-  const cars = useMemo(() => {
-    const r = rng(99)
-    const out: Car[] = []
-    const laneKeys = Object.keys(LANES) as LaneKey[]
-    for (let i = 0; i < count; i++) {
-      const lane = laneKeys[i % laneKeys.length]
-      const lanes = LANES[lane]
-      const offset = lanes[Math.floor(i / laneKeys.length) % 2]
-      const g = new THREE.Group()
-      const suv = r() < 0.35
-      const paint = shared.paints[Math.floor(r() * shared.paints.length)]
-      const body = new THREE.Mesh(suv ? shared.geos.suvBody : shared.geos.body, paint)
-      const cabin = new THREE.Mesh(suv ? shared.geos.suvCabin : shared.geos.cabin, shared.glass)
-      const roof = new THREE.Mesh(suv ? shared.geos.suvRoof : shared.geos.roof, paint)
-      body.castShadow = true
-      g.add(body, cabin, roof)
-      for (const [x, z] of [
-        [1.48, 0.86],
-        [1.48, -0.86],
-        [-1.48, 0.86],
-        [-1.48, -0.86],
-      ]) {
-        const w = new THREE.Mesh(shared.geos.wheel, shared.tire)
-        w.position.set(x, 0.37, z)
-        const rimMesh = new THREE.Mesh(shared.geos.rim, shared.rim)
-        rimMesh.position.set(x, 0.37, z)
-        g.add(w, rimMesh)
-      }
-      const tail = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1530').multiplyScalar(1.6), toneMapped: false })
-      const halfL = suv ? 2.44 : 2.38
-      const lampY = suv ? 0.82 : 0.66
-      for (const z of [0.62, -0.62]) {
-        const h = new THREE.Mesh(shared.geos.lamp, shared.head)
-        h.position.set(halfL, lampY, z)
-        const t = new THREE.Mesh(shared.geos.lamp, tail)
-        t.position.set(-halfL, lampY, z)
-        g.add(h, t)
-      }
-      const beam = new THREE.Mesh(shared.beamGeo, shared.beam)
-      beam.position.set(halfL + 3.6, 0.03, 0)
-      g.add(beam)
-
-      const def = LANE_DEFS[lane]
-      // heading: local +x is forward
-      g.rotation.y = def.axis === 'x' ? (def.dir === 1 ? 0 : Math.PI) : def.dir === 1 ? -Math.PI / 2 : Math.PI / 2
-      const pos = -RANGE + ((i * 53.7 + r() * 30) % (RANGE * 2))
-      out.push({ group: g, lane, offset, pos, v: 6 + r() * 4, vmax: 9 + r() * 5, tail })
-    }
-    return out
-  }, [count, shared])
+    const group = new THREE.Group()
+    for (const list of meshes.values()) for (const { mesh } of list) group.add(mesh)
+    group.add(beams)
+    return { vehicles, meshes, designs, base, beams, beamGeo, beamMat, group }
+  }, [count, physicalPaint])
 
   useEffect(
     () => () => {
-      cars.forEach((c) => c.tail.dispose())
+      for (const d of built.designs.values()) Object.values(d.parts).forEach((g) => g?.dispose())
+      Object.values(built.base).forEach((m) => m.dispose())
+      for (const list of built.meshes.values()) for (const { mesh } of list) mesh.dispose()
+      built.beams.dispose()
+      built.beamGeo.dispose()
+      built.beamMat.dispose()
     },
-    [cars],
-  )
-  useEffect(
-    () => () => {
-      Object.values(shared.geos).forEach((g) => g.dispose())
-      shared.paints.forEach((m) => m.dispose())
-      shared.glass.dispose()
-      shared.tire.dispose()
-      shared.rim.dispose()
-      shared.head.dispose()
-      shared.beam.dispose()
-      shared.beamGeo.dispose()
-    },
-    [shared],
+    [built],
   )
 
-  const root = useRef<THREE.Group>(null)
+  const s = useMemo(() => ({ m: new THREE.Matrix4(), b: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), up: new THREE.Vector3(0, 1, 0), c: new THREE.Color(), bm: new THREE.Matrix4(), bp: new THREE.Vector3(), bq: new THREE.Quaternion(), bs: new THREE.Vector3() }), [])
 
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     const t = clock.elapsedTime
-    for (const car of cars) {
-      const def = LANE_DEFS[car.lane]
-      const front = car.pos + def.dir * (CAR_LEN / 2)
-      let target = car.vmax
+    const { vehicles, meshes, beams } = built
+    vehicles.forEach((veh, i) => {
+      const def = LANE_DEFS[veh.lane]
+      const spec = KINDS[veh.kind]
+      const front = veh.pos + def.dir * (veh.len / 2)
+      let target = veh.vmax
 
-      // traffic light
+      // traffic light: stop before the line on red, and on amber if there is room to stop
       const light = signalState(def.signal, t)
       const toStop = (def.stop - front) * def.dir
-      if (light !== 'green' && toStop > -0.3 && toStop < 45) {
-        const canStop = toStop > (car.v * car.v) / (2 * 6) - 1
-        if (light === 'red' || canStop) target = Math.min(target, Math.sqrt(Math.max(0, 2 * 4.5 * (toStop - 0.6))))
+      if (light !== 'green' && toStop > -0.3 && toStop < 55) {
+        const canStop = toStop > (veh.v * veh.v) / (2 * spec.brake * 1.3) - 1
+        if (light === 'red' || canStop) target = Math.min(target, Math.sqrt(Math.max(0, 2 * spec.brake * (toStop - 0.6))))
       }
 
-      // car following (same lane line)
+      // following: keep a gap to the vehicle ahead in the same lane line, measured bumper to bumper
       let gap = Infinity
-      for (const o of cars) {
-        if (o === car || o.lane !== car.lane || o.offset !== car.offset) continue
-        const d = (o.pos - car.pos) * def.dir
-        if (d > 0 && d < gap) gap = d
+      let aheadLen = 0
+      for (const o of vehicles) {
+        if (o === veh || o.lane !== veh.lane || o.offset !== veh.offset) continue
+        const d = (o.pos - veh.pos) * def.dir
+        if (d > 0 && d < gap) {
+          gap = d
+          aheadLen = o.len
+        }
       }
-      if (gap < Infinity) target = Math.min(target, Math.sqrt(Math.max(0, 2 * 5 * (gap - CAR_LEN - 2.6))))
+      if (gap < Infinity) {
+        const clear = gap - veh.len / 2 - aheadLen / 2 - 2.4
+        target = Math.min(target, Math.sqrt(Math.max(0, 2 * spec.brake * clear)))
+      }
 
-      const dv = THREE.MathUtils.clamp(target - car.v, -9 * dt, 2.6 * dt)
-      const braking = dv < -0.02 || car.v < 0.3
-      car.v = Math.max(0, car.v + dv)
-      car.pos += car.v * def.dir * dt
-      if (car.pos * def.dir > RANGE) car.pos -= def.dir * RANGE * 2
+      const dv = THREE.MathUtils.clamp(target - veh.v, -spec.brake * 2 * dt, spec.accel * dt)
+      const braking = dv < -0.02 || veh.v < 0.3
+      veh.v = Math.max(0, veh.v + dv)
+      veh.pos += veh.v * def.dir * dt
+      if (veh.pos * def.dir > RANGE) veh.pos -= def.dir * RANGE * 2
 
-      car.tail.color.setRGB(1, 0.08, 0.15).multiplyScalar(braking ? 4.5 : 1.4)
-      if (def.axis === 'x') car.group.position.set(car.pos, 0, car.offset)
-      else car.group.position.set(car.offset, 0, car.pos)
-    }
+      // pose
+      const heading = def.axis === 'x' ? (def.dir === 1 ? 0 : Math.PI) : def.dir === 1 ? -Math.PI / 2 : Math.PI / 2
+      s.q.setFromAxisAngle(s.up, heading)
+      if (def.axis === 'x') s.p.set(veh.pos, 0, veh.offset)
+      else s.p.set(veh.offset, 0, veh.pos)
+      s.m.compose(s.p, s.q, s.one)
+      for (const { slot, mesh } of meshes.get(veh.kind)!) {
+        mesh.setMatrixAt(veh.slot, s.m)
+        if (slot === 'tail') mesh.setColorAt(veh.slot, s.c.setRGB(1, 0.08, 0.15).multiplyScalar(braking ? 4.5 : 1.4))
+      }
+      const bw = spec.beam
+      s.b.copy(s.m).multiply(s.bm.compose(s.bp.set(veh.len / 2 + bw * 1.1, 0.03, 0), s.bq, s.bs.set(bw * 2.2, 1, bw)))
+      beams.setMatrixAt(i, s.b)
+    })
+    for (const list of meshes.values())
+      for (const { slot, mesh } of list) {
+        mesh.instanceMatrix.needsUpdate = true
+        if (slot === 'tail' && mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      }
+    beams.instanceMatrix.needsUpdate = true
   })
 
-  return (
-    <group ref={root}>
-      {cars.map((c, i) => (
-        <primitive key={i} object={c.group} />
-      ))}
-    </group>
-  )
+  return <primitive object={built.group} />
 }
