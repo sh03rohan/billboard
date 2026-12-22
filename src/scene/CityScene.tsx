@@ -4,6 +4,8 @@ import { PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
 import type { BillboardPresenter } from '../billboard/presenter'
 import { Atmosphere } from './Atmosphere'
+import { useDayLook, useDayLookEffect } from './useDayLook'
+import { setWindowLevel } from './buildingKit'
 import { Billboard3D, type TimerSource } from './Billboard3D'
 import { CameraRig } from './CameraRig'
 import { City } from './City'
@@ -13,7 +15,6 @@ import { Palms, PlazaFurniture, StreetLights, TrafficSignals } from './StreetPro
 import { Traffic } from './Traffic'
 import { Pedestrians } from './Pedestrians'
 import type { QualitySettings } from './quality'
-import { look } from './looks'
 
 export interface CitySceneProps {
   presenter: BillboardPresenter
@@ -38,6 +39,8 @@ export function CityScene({
   onInteract,
   onReady,
 }: CitySceneProps) {
+  const day = useDayLook()
+  useDayLookEffect((l) => setWindowLevel(l.windows))
   const [dprScale, setDprScale] = useState(1)
   const [bloom, setBloom] = useState(quality.bloom)
   // adaptive scaling may lower resolution, but never below 0.85x (text on the
@@ -54,7 +57,6 @@ export function CityScene({
       camera={{ fov: 40, near: 1, far: 2400, position: [80, 40, 90] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.NeutralToneMapping
-        gl.toneMappingExposure = look.exposure
         gl.setClearColor('#120817')
         onReady?.()
       }}
@@ -81,7 +83,7 @@ export function CityScene({
         <Traffic count={reducedMotion ? Math.ceil(quality.cars / 2) : quality.cars} physicalPaint={quality.physicalPaint} />
       </Suspense>
       <CameraRig resetSignal={resetSignal} reducedMotion={reducedMotion} onInteract={onInteract} />
-      {bloom && <Bloom strength={quality.tier === 'high' ? look.bloom : look.bloom * 0.85} threshold={look.bloomThreshold} radius={0.6} samples={quality.tier === 'high' ? 4 : 2} />}
+      {bloom && <Bloom strength={quality.tier === 'high' ? day.bloom : day.bloom * 0.85} threshold={day.bloomThreshold} radius={0.6} samples={quality.tier === 'high' ? 4 : 2} />}
     </Canvas>
   )
 }

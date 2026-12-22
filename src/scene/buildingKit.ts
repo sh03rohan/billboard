@@ -35,6 +35,13 @@ export function buildingGeometry(w: number, h: number, d: number, tile: [number,
 }
 
 const materialCache = new Map<string, THREE.MeshStandardMaterial>()
+let windowLevel = look.windows
+
+/** Lit-window brightness for every facade (follows the time of day). */
+export function setWindowLevel(level: number) {
+  windowLevel = level
+  for (const [key, m] of materialCache) m.emissiveIntensity = Number(key.split(':')[2]) * level
+}
 
 export function facadeMaterial(style: FacadeStyle, seed = 1, emissive = 1.5): THREE.MeshStandardMaterial {
   const key = `${style}:${seed}:${emissive}`
@@ -48,7 +55,7 @@ export function facadeMaterial(style: FacadeStyle, seed = 1, emissive = 1.5): TH
       map: t.map,
       emissiveMap: t.emissiveMap,
       emissive: new THREE.Color('#ffffff'),
-      emissiveIntensity: emissive * look.windows,
+      emissiveIntensity: emissive * windowLevel,
       roughnessMap: t.roughnessMap,
       roughness: glassy ? 0.5 : tower ? 0.6 : 0.9,
       metalness: glassy ? 0.5 : tower ? 0.25 : 0.05,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { useDayLookEffect } from './useDayLook'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { frondTexture, glowTexture, rng, trunkTexture } from './textures'
 import { CURB_H, ROAD_A0, ROAD_A1, ROAD_B0, ROAD_B1, signalState, type SignalColor } from './layout'
@@ -237,6 +238,15 @@ export function StreetLights() {
     },
     [built],
   )
+  // lamps switch on as it gets dark (time of day)
+  useDayLookEffect(
+    (l) => {
+      built.headMat.color.copy(LAMP_OFF).lerp(LAMP_ON, l.lamps)
+      built.poolMat.color.copy(POOL).multiplyScalar(l.lamps)
+      built.pools.visible = l.lamps > 0.02
+    },
+    [built],
+  )
   return (
     <>
       <primitive object={built.bodies} />
@@ -245,6 +255,10 @@ export function StreetLights() {
     </>
   )
 }
+
+const LAMP_ON = new THREE.Color('#ffc988').multiplyScalar(4)
+const LAMP_OFF = new THREE.Color('#cfc8bc').multiplyScalar(0.55)
+const POOL = new THREE.Color('#ff9f52').multiplyScalar(0.55)
 
 // ---------------------------------------------------------------------------
 // Traffic signals (mast arms on the far-side corners)

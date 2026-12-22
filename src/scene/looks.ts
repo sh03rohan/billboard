@@ -1,5 +1,3 @@
-import * as THREE from 'three'
-
 /**
  * Art-direction presets: lighting, sky, fog, facade tint, street wetness and
  * glow. Geometry and the billboard are identical across looks.
@@ -108,4 +106,3 @@ export const LOOK_KEY: string = (() => {
 })()
 
 export const look: Look = LOOKS[LOOK_KEY]
-export const lookSunDir = new THREE.Vector3(...look.sunDir).normalize()

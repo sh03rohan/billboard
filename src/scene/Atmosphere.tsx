@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { look, lookSunDir } from './looks'
-
-export const SUN_DIR = lookSunDir
-export const FOG_COLOR = new THREE.Color(look.fog[0])
+import { getDayLook, subscribeDayLook, type DayLook } from './dayCycle'
 
 const skyVertex = /* glsl */ `
   varying vec3 vDir;
@@ -23,6 +20,10 @@ const skyFragment = /* glsl */ `
   uniform vec3 uUpper;
   uniform vec3 uMid;
   uniform vec3 uHorizon;
+  uniform vec3 uCloudLit;
+  uniform vec3 uCloudShade;
+  uniform vec3 uGround;
+  uniform float uStars;
   varying vec3 vDir;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
@@ -66,28 +67,44 @@ const skyFragment = /* glsl */ `
       cp.x += uTime * 0.004;
       float n = fbm(cp * 1.3);
       float c = smoothstep(0.52, 0.78, n) * smoothstep(0.0, 0.06, h) * (1.0 - smoothstep(0.3, 0.6, h));
-      vec3 cloudCol = mix(vec3(0.38, 0.12, 0.32), vec3(1.3, 0.55, 0.32), pow(sd, 3.0) * 0.9 + 0.1);
+      vec3 cloudCol = mix(uCloudShade, uCloudLit, pow(sd, 3.0) * 0.9 + 0.1);
       col = mix(col, cloudCol, c * 0.75 * uClouds);
     }
 
+    // stars at night: a sparse hashed field above the haze, gently twinkling
+    if (uStars > 0.0 && h > 0.04) {
+      vec2 sp = d.xz / (h + 0.35) * 220.0;
+      vec2 cell = floor(sp);
+      float r = hash(cell);
+      vec2 off = vec2(hash(cell + 7.1), hash(cell + 3.7)) - 0.5;
+      float dist = length(fract(sp) - 0.5 - off * 0.6);
+      float star = step(0.985, r) * smoothstep(0.12, 0.0, dist);
+      float tw = 0.65 + 0.35 * sin(uTime * (1.5 + r * 3.0) + r * 40.0);
+      col += vec3(0.85, 0.9, 1.0) * star * tw * uStars * smoothstep(0.04, 0.25, h) * 1.4;
+    }
+
     // below the horizon: dark haze matching the fog
-    if (h < 0.0) col = mix(col, vec3(0.29, 0.13, 0.28), smoothstep(0.0, -0.06, h));
+    if (h < 0.0) col = mix(col, uGround, smoothstep(0.0, -0.06, h));
 
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }
 `
 
-export function createSkyMaterial(clouds = 1) {
-  return new THREE.ShaderMaterial({
+export function createSkyMaterial(clouds = 1, l: DayLook = getDayLook()) {
+  const m = new THREE.ShaderMaterial({
     uniforms: {
-      uSunDir: { value: SUN_DIR.clone() },
+      uSunDir: { value: new THREE.Vector3() },
       uTime: { value: 0 },
       uClouds: { value: clouds },
-      uZenith: { value: new THREE.Vector3(...look.sky.zenith) },
-      uUpper: { value: new THREE.Vector3(...look.sky.upper) },
-      uMid: { value: new THREE.Vector3(...look.sky.mid) },
-      uHorizon: { value: new THREE.Vector3(...look.sky.horizon) },
+      uZenith: { value: new THREE.Vector3() },
+      uUpper: { value: new THREE.Vector3() },
+      uMid: { value: new THREE.Vector3() },
+      uHorizon: { value: new THREE.Vector3() },
+      uCloudLit: { value: new THREE.Vector3() },
+      uCloudShade: { value: new THREE.Vector3() },
+      uGround: { value: new THREE.Vector3() },
+      uStars: { value: 0 },
     },
     vertexShader: skyVertex,
     fragmentShader: skyFragment,
@@ -95,45 +112,99 @@ export function createSkyMaterial(clouds = 1) {
     depthWrite: false,
     toneMapped: false,
   })
+  applySky(m, l)
+  return m
+}
+
+function applySky(m: THREE.ShaderMaterial, l: DayLook) {
+  const u = m.uniforms
+  ;(u.uSunDir.value as THREE.Vector3).set(...l.sunDir)
+  ;(u.uZenith.value as THREE.Vector3).set(...l.sky.zenith)
+  ;(u.uUpper.value as THREE.Vector3).set(...l.sky.upper)
+  ;(u.uMid.value as THREE.Vector3).set(...l.sky.mid)
+  ;(u.uHorizon.value as THREE.Vector3).set(...l.sky.horizon)
+  ;(u.uCloudLit.value as THREE.Vector3).set(...l.cloudLit)
+  ;(u.uCloudShade.value as THREE.Vector3).set(...l.cloudShade)
+  ;(u.uGround.value as THREE.Vector3).set(...l.ground)
+  u.uStars.value = l.stars
 }
 
 /**
- * Sunset sky dome, image-based lighting generated from that same sky, the
- * low sun (key light), a hemisphere fill and exponential fog.
+ * Sky dome, image-based lighting generated from that same sky, the key light
+ * (sun by day, moon by night), a hemisphere fill and exponential fog. All of
+ * it follows the city's time of day (dayCycle.ts).
  */
 export function Atmosphere({ shadows, clouds }: { shadows: boolean; clouds: boolean }) {
   const { gl, scene } = useThree()
   const skyMat = useMemo(() => createSkyMaterial(clouds ? 1 : 0), [clouds])
   const sunRef = useRef<THREE.DirectionalLight>(null)
+  const hemiRef = useRef<THREE.HemisphereLight>(null)
+  const fillRef = useRef<THREE.DirectionalLight>(null)
 
   useEffect(() => {
-    // Environment map from the procedural sky (for reflections on glass,
-    // car paint and the billboard frame).
+    // Environment map from the procedural sky (reflections on glass, car paint
+    // and the billboard frame), rebuilt when the light has changed noticeably.
     const pmrem = new THREE.PMREMGenerator(gl)
     const envScene = new THREE.Scene()
-    const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), createSkyMaterial(clouds ? 1 : 0))
+    const envSkyMat = createSkyMaterial(clouds ? 1 : 0)
+    const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), envSkyMat)
     envScene.add(envSky)
     // a dark ground disc so reflections are not lit from below
-    const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(60, 32).rotateX(-Math.PI / 2).translate(0, -2, 0),
-      new THREE.MeshBasicMaterial({ color: '#1a0f1c' }),
-    )
+    const groundMat = new THREE.MeshBasicMaterial({ color: '#1a0f1c' })
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 32).rotateX(-Math.PI / 2).translate(0, -2, 0), groundMat)
     envScene.add(ground)
-    const rt = pmrem.fromScene(envScene, 0.015)
-    scene.environment = rt.texture
-    scene.environmentIntensity = look.envIntensity
-    scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), look.fog[1])
+    let rt: THREE.WebGLRenderTarget | null = null
+    let envElevation = Infinity
+    const fog = new THREE.FogExp2('#000000', 0.004)
+    scene.fog = fog
+
+    const apply = (l: DayLook) => {
+      applySky(skyMat, l)
+      if (Math.abs(l.elevation - envElevation) > 1.5) {
+        applySky(envSkyMat, l)
+        groundMat.color.setRGB(...l.ground).multiplyScalar(0.5)
+        const next = pmrem.fromScene(envScene, 0.015)
+        scene.environment = next.texture
+        rt?.dispose()
+        rt = next
+        envElevation = l.elevation
+      }
+      scene.environmentIntensity = l.envIntensity
+      fog.color.set(l.fog[0])
+      fog.density = l.fog[1]
+      gl.toneMappingExposure = l.exposure
+      const sun = sunRef.current
+      if (sun) {
+        sun.position.set(...l.keyDir).multiplyScalar(160)
+        sun.color.set(l.sunColor)
+        sun.intensity = l.sunIntensity
+      }
+      const hemi = hemiRef.current
+      if (hemi) {
+        hemi.color.set(l.hemi[0])
+        hemi.groundColor.set(l.hemi[1])
+        hemi.intensity = l.hemi[2]
+      }
+      const fill = fillRef.current
+      if (fill) {
+        fill.color.set(l.fill[0])
+        fill.intensity = l.fill[1]
+      }
+    }
+    apply(getDayLook())
+    const unsubscribe = subscribeDayLook(apply)
     return () => {
+      unsubscribe()
       scene.environment = null
       scene.fog = null
-      rt.dispose()
+      rt?.dispose()
       pmrem.dispose()
       envSky.geometry.dispose()
-      ;(envSky.material as THREE.Material).dispose()
+      envSkyMat.dispose()
       ground.geometry.dispose()
-      ;(ground.material as THREE.Material).dispose()
+      groundMat.dispose()
     }
-  }, [gl, scene, clouds])
+  }, [gl, scene, clouds, skyMat])
 
   useEffect(() => () => skyMat.dispose(), [skyMat])
 
@@ -141,19 +212,14 @@ export function Atmosphere({ shadows, clouds }: { shadows: boolean; clouds: bool
     skyMat.uniforms.uTime.value += dt
   })
 
-  const sunPos = useMemo(() => SUN_DIR.clone().multiplyScalar(160), [])
-
   return (
     <>
       <mesh material={skyMat} frustumCulled={false} renderOrder={-1000}>
         <sphereGeometry args={[900, 48, 24]} />
       </mesh>
-      <hemisphereLight args={look.hemi} />
+      <hemisphereLight ref={hemiRef} />
       <directionalLight
         ref={sunRef}
-        position={sunPos}
-        intensity={look.sunIntensity}
-        color={look.sunColor}
         castShadow={shadows}
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -166,8 +232,8 @@ export function Atmosphere({ shadows, clouds }: { shadows: boolean; clouds: bool
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
       />
-      {/* cool magenta fill from the street side, shapes the facades facing the camera */}
-      <directionalLight position={[60, 30, 80]} intensity={look.fill[1]} color={look.fill[0]} />
+      {/* fill from the street side, shapes the facades facing the camera */}
+      <directionalLight ref={fillRef} position={[60, 30, 80]} />
     </>
   )
 }

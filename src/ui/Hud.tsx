@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { LiveStatus } from '../hooks/useLiveBillboard'
 import { ListIcon, RecenterIcon } from './icons'
+import { CityClock } from './CityClock'
 
 export function Hud({
   status,
@@ -68,6 +69,7 @@ export function Hud({
             <ListIcon width={14} height={14} /> <span className="hidden sm:inline">My submissions</span>
           </button>
         )}
+        {webgl && <CityClock />}
         <div className="glass flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.7rem] font-extrabold uppercase tracking-[0.18em] text-white/80" role="status">
           <span className={`h-2 w-2 rounded-full ${dot} ${status === 'live' && connected ? 'animate-pulse' : ''}`} />
           {statusLabel}

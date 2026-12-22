@@ -5,6 +5,7 @@ import { LANES, STOP_FAR, STOP_NEAR, signalState } from './layout'
 import { glowTexture, rng } from './textures'
 import { VEHICLE_DESIGNS, type Design, type Slot } from './vehicleDesigns'
 import { vehicleMaterials } from './vehicleMaterials'
+import { useDayLookEffect } from './useDayLook'
 
 type LaneKey = keyof typeof LANES
 interface LaneDef {
@@ -299,6 +300,16 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
       built.beams.dispose()
       built.beamGeo.dispose()
       built.beamMat.dispose()
+    },
+    [built],
+  )
+
+  // headlights and their pools on the road: full at night, daytime running lights by day
+  useDayLookEffect(
+    (l) => {
+      ;(built.base.head as THREE.MeshBasicMaterial).color.set('#fff4e0').multiplyScalar(1.3 + 4.7 * l.lamps)
+      built.beamMat.color.set('#ffe6c4').multiplyScalar(0.5 * l.lamps)
+      built.beams.visible = l.lamps > 0.02
     },
     [built],
   )
