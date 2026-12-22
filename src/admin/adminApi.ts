@@ -32,6 +32,8 @@ export interface AdminAd {
   media_codec: string | null
   media_kbps: number | null
   media_optimized: boolean
+  free_submission: boolean
+  review_reasons: { category: string; field: string; term: string }[]
 }
 
 export interface AdminPayment {
@@ -60,7 +62,7 @@ export interface AuditEntry {
 
 // Explicit column list: the token/IP hashes are not readable by admins either.
 const AD_COLUMNS =
-  'id,title,description,media_type,media_url,poster_url,submission_media_path,submission_poster_path,media_mime,media_bytes,media_duration_s,media_width,media_height,custom_fields,cta_text,website_url,contact_info,info_display_seconds,status,reference_code,moderation_note,moderated_at,published_at,created_at,files_purged_at,media_codec,media_kbps,media_optimized'
+  'id,title,description,media_type,media_url,poster_url,submission_media_path,submission_poster_path,media_mime,media_bytes,media_duration_s,media_width,media_height,custom_fields,cta_text,website_url,contact_info,info_display_seconds,status,reference_code,moderation_note,moderated_at,published_at,created_at,files_purged_at,media_codec,media_kbps,media_optimized,free_submission,review_reasons'
 
 function sb() {
   const c = getSupabase()

@@ -5,14 +5,14 @@
 //   { action: "remove",  advertisement_id, reason }
 //   { action: "reset",   reason }
 //
-// publish: copies the reviewed media from the private `ad-submissions` bucket
+// publish: (paid ads need a verified payment; free ads don't) copies the reviewed media from the private `ad-submissions` bucket
 // to the public `ad-live` bucket, then calls publish_advertisement(), which
 // atomically swaps the live advertisement, resets billboard_state.updated_at
 // and thereby triggers the Realtime broadcast to every visitor.
 import { handle, json, readJson, HttpError, assertUuid } from '../_shared/http.ts'
 import { serviceClient, userClient, requireAdmin } from '../_shared/supabase.ts'
+import { copySubmissionToLive } from '../_shared/live.ts'
 
-const SRC = 'ad-submissions'
 const LIVE = 'ad-live'
 
 type Body =
@@ -37,47 +37,29 @@ Deno.serve(
   }),
 )
 
-async function copyToLive(srcPath: string, destPath: string, contentType: string): Promise<string> {
-  const db = serviceClient()
-  const { data: blob, error } = await db.storage.from(SRC).download(srcPath)
-  if (error || !blob) throw new HttpError(409, `Submitted file is missing: ${srcPath}`)
-  const up = await db.storage.from(LIVE).upload(destPath, blob, {
-    contentType,
-    upsert: true,
-    cacheControl: '31536000',
-  })
-  if (up.error) throw new HttpError(500, 'Could not copy media to the live bucket.')
-  return db.storage.from(LIVE).getPublicUrl(destPath).data.publicUrl
-}
-
 async function publish(adId: string, adminId: string) {
   const db = serviceClient()
   const { data: ad } = await db.from('advertisements').select('*').eq('id', adId).maybeSingle()
   if (!ad) throw new HttpError(404, 'Advertisement not found.')
   if (ad.status !== 'pending_review') throw new HttpError(409, `Advertisement is ${ad.status}, not awaiting review.`)
-  const { count } = await db
-    .from('payments')
-    .select('id', { count: 'exact', head: true })
-    .eq('advertisement_id', adId)
-    .eq('payment_status', 'verified')
-  if (!count) throw new HttpError(409, 'Verify the payment before publishing.')
+  if (!ad.free_submission) {
+    const { count } = await db
+      .from('payments')
+      .select('id', { count: 'exact', head: true })
+      .eq('advertisement_id', adId)
+      .eq('payment_status', 'verified')
+    if (!count) throw new HttpError(409, 'Verify the payment before publishing.')
+  }
 
-  // Versioned file names so CDN caches never serve a previous advertisement.
-  const stamp = Date.now().toString(36)
-  const ext = ad.submission_media_path.split('.').pop()
-  const mediaDest = `${adId}/${stamp}.${ext}`
-  const posterDest = ad.submission_poster_path ? `${adId}/${stamp}-poster.jpg` : null
-  const mediaUrl = await copyToLive(ad.submission_media_path, mediaDest, ad.media_mime)
-  const posterUrl = posterDest ? await copyToLive(ad.submission_poster_path, posterDest, 'image/jpeg') : null
-
+  const copy = await copySubmissionToLive(ad)
   const { data, error } = await db.rpc('publish_advertisement', {
     p_ad_id: adId,
-    p_media_url: mediaUrl,
-    p_poster_url: posterUrl,
+    p_media_url: copy.mediaUrl,
+    p_poster_url: copy.posterUrl,
     p_admin: adminId,
   })
   if (error) {
-    await db.storage.from(LIVE).remove([mediaDest, ...(posterDest ? [posterDest] : [])])
+    await copy.undo()
     throw new HttpError(409, error.message)
   }
   return data

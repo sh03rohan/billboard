@@ -9,6 +9,8 @@
 // after payment verification + admin approval (see admin-actions).
 import { handle, json, readJson, HttpError, randomToken, sha256Hex, clientIp, assertUuid } from '../_shared/http.ts'
 import { serviceClient, loadSettings, loadOwnedSubmission } from '../_shared/supabase.ts'
+import { adTextFields, screenText } from '../_shared/contentRules.ts'
+import { copySubmissionToLive } from '../_shared/live.ts'
 import { isValidEmail, normalizeEmail, validateContent, validateMedia, mediaKind, type AdContentInput, type MediaInput } from '../_shared/adRules.ts'
 import { inspectMp4, sniffType, videoProblem } from '../_shared/mediaInspect.ts'
 import { requireHuman } from '../_shared/turnstile.ts'
@@ -47,6 +49,9 @@ async function create(req: Request, body: CreateBody) {
   await requireHuman(body.turnstile_token, clientIp(req))
 
   const { value, errors } = validateContent(body.content ?? {}, settings.default_info_seconds)
+  // word-list screening (no AI): a hit sends the ad to an admin instead of straight to the billboard
+  const reviewReasons = screenText(adTextFields(value))
+  const free = !settings.payments_enabled
   const notifyEmail = normalizeEmail(body.notify_email)
   if (notifyEmail && !isValidEmail(notifyEmail)) errors.notify_email = 'Please enter a valid email address, or leave it empty.'
   if (Object.keys(errors).length) throw new HttpError(422, 'Please fix the highlighted fields.', errors)
@@ -97,6 +102,8 @@ async function create(req: Request, body: CreateBody) {
       media_width: media.width,
       media_height: media.height,
       media_optimized: body.media?.optimized === true,
+      free_submission: free,
+      review_reasons: reviewReasons,
       status: 'awaiting_media',
       submitter_token_hash: await sha256Hex(token),
       submitter_ip_hash: ipHash,
@@ -121,7 +128,7 @@ async function create(req: Request, body: CreateBody) {
           kind: 'received',
           dedupe: 'received',
           status: 'waiting',
-          payload: site ? { tracking_url: `${site}/track/${ad.id}#${token}` } : {},
+          payload: { ...(site ? { tracking_url: `${site}/track/${ad.id}#${token}` } : {}), free },
         })
     if (queued.error) {
       console.error(queued.error)
@@ -159,7 +166,8 @@ async function finalize(body: FinalizeBody) {
   const db = serviceClient()
 
   if (ad.status !== 'awaiting_media') {
-    if (ad.status === 'pending_payment') return paymentInfo(ad, settings)
+    // repeated finalize (e.g. a retry after a lost response): report where it stands
+    if (['pending_payment', 'pending_review', 'published'].includes(ad.status)) return outcome(ad, settings)
     throw new HttpError(409, `Submission is already ${ad.status}.`)
   }
 
@@ -213,12 +221,44 @@ async function finalize(body: FinalizeBody) {
 
   const { error: upErr } = await db
     .from('advertisements')
-    .update({ status: 'pending_payment', ...measured })
+    .update({ status: ad.free_submission ? 'pending_review' : 'pending_payment', ...measured })
     .eq('id', adId)
     .eq('status', 'awaiting_media')
   if (upErr) throw new HttpError(500, 'Could not finalize the submission.')
 
-  return paymentInfo({ ...ad, status: 'pending_payment' }, settings)
+  // Free and clean: straight onto the billboard (unless admins review every free ad)
+  const reasons = (ad.review_reasons ?? []) as unknown[]
+  if (ad.free_submission && reasons.length === 0 && !settings.review_all_free) {
+    const copy = await copySubmissionToLive(ad)
+    const { error: pubErr } = await db.rpc('publish_free_advertisement', {
+      p_ad_id: adId,
+      p_media_url: copy.mediaUrl,
+      p_poster_url: copy.posterUrl,
+    })
+    if (pubErr) {
+      // e.g. an admin switched on manual review a moment ago: the ad simply waits for review
+      console.warn('auto-publish skipped', adId, pubErr.message)
+      await copy.undo()
+      return outcome({ ...ad, status: 'pending_review' }, settings, true)
+    }
+    return outcome({ ...ad, status: 'published' }, settings)
+  }
+  return outcome({ ...ad, status: ad.free_submission ? 'pending_review' : 'pending_payment' }, settings)
+}
+
+/** What the editor shows next: payment, "live!", or "waiting for review" with the reasons. */
+function outcome(
+  ad: { id: string; reference_code: string; status: string; free_submission?: boolean; review_reasons?: unknown },
+  settings: Awaited<ReturnType<typeof loadSettings>>,
+  manualOverride = false,
+) {
+  const reasons = ((ad.review_reasons ?? []) as { category: string; field: string }[]).map((r) => ({ category: r.category, field: r.field }))
+  const review =
+    ad.status === 'pending_review' || (ad.status === 'pending_payment' && reasons.length)
+      ? { reasons, manual_review: reasons.length === 0 && (settings.review_all_free || manualOverride) }
+      : null
+  if (ad.status === 'pending_payment') return { ...paymentInfo(ad, settings), free: false, review }
+  return { advertisement_id: ad.id, status: ad.status, reference_code: ad.reference_code, free: !!ad.free_submission, payment: null, review }
 }
 
 function paymentInfo(ad: { id: string; reference_code: string; status: string }, settings: Awaited<ReturnType<typeof loadSettings>>) {

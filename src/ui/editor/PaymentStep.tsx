@@ -36,7 +36,7 @@ export function PaymentStep({
   const [sender, setSender] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const p = info.payment
+  const p = info.payment!
 
   const trxClean = trx.replace(/\s/g, '').toUpperCase()
   const senderClean = sender.replace(/[^0-9]/g, '').replace(/^880/, '')

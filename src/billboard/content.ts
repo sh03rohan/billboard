@@ -2,16 +2,18 @@ import type { BillboardContent } from './constants'
 import type { BillboardAd } from '../lib/types'
 
 /** The system screen shown when no advertisement is live. */
-export function houseContent(price = 20, backendReady = true): BillboardContent {
+export function houseContent(price = 20, backendReady = true, free = false): BillboardContent {
   return {
-    key: `house:${backendReady}`,
+    key: `house:${backendReady}:${free}`,
     house: true,
     title: 'This space is yours',
     description: backendReady
-      ? `Put your advertisement on this billboard for ৳${price}. Tap EDIT BANNER to create yours — it goes live for everyone after approval.`
+      ? free
+        ? 'Put your advertisement on this billboard — free right now. Tap EDIT BANNER to create yours.'
+        : `Put your advertisement on this billboard for ৳${price}. Tap EDIT BANNER to create yours — it goes live for everyone after approval.`
       : 'The billboard is waiting for its first advertisement.',
     custom_fields: [
-      { label: 'Price', value: `৳${price} per update` },
+      { label: 'Price', value: free ? 'Free right now' : `৳${price} per update` },
       { label: 'Formats', value: 'Image or MP4 video' },
     ],
     cta_text: 'Edit banner',

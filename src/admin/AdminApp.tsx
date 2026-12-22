@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { CATEGORY_LABELS, FIELD_LABELS, type ScreenCategory } from '../../supabase/functions/_shared/contentRules.ts'
 import type { Session } from '@supabase/supabase-js'
 import { getSupabase } from '../lib/supabase'
 import { AdminDialogProvider, useAdminDialog } from './AdminDialog'
@@ -380,6 +381,10 @@ function AdCard({
         <div className="flex flex-wrap items-center gap-2">
           <StatusChip s={ad.status} />
           <span className="font-mono text-xs text-white/50">{ad.reference_code}</span>
+          {ad.free_submission && <span className="rounded-full bg-sky-400/15 px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-wider text-sky-300">Free</span>}
+          {ad.review_reasons?.length > 0 && (
+            <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-wider text-amber-300">Flagged words</span>
+          )}
           <span className="text-xs text-white/40">{new Date(ad.created_at).toLocaleString()}</span>
         </div>
         <h3 className="text-lg font-extrabold text-white">{ad.title}</h3>
@@ -413,6 +418,16 @@ function AdCard({
             {p.sender_number ? ` · from ${p.sender_number}` : ''} · ৳{p.amount}
           </p>
         ))}
+        {ad.review_reasons?.length > 0 && (
+          <p className="rounded-lg border border-amber-300/20 bg-amber-400/10 p-2 text-xs text-amber-100">
+            Word check found:{' '}
+            {ad.review_reasons.map((r, i) => (
+              <span key={i} className="mr-2 inline-block">
+                <b>{CATEGORY_LABELS[r.category as ScreenCategory]?.en ?? r.category}</b> “<span className="font-mono">{r.term}</span>” in {FIELD_LABELS[r.field] ?? r.field}
+              </span>
+            ))}
+          </p>
+        )}
         {ad.moderation_note && <p className="text-xs text-rose-200/80">Note: {ad.moderation_note}</p>}
         <EmailLine rows={emails} onRetry={() => onRetryEmails?.(ad.id)} />
         {children && <div className="flex flex-wrap gap-2 pt-2">{children}</div>}
@@ -478,8 +493,8 @@ function AdActions({
       )}
       <button
         className="btn-primary !py-1.5 text-xs"
-        disabled={ad.status !== 'pending_review' || !verified}
-        title={!verified ? 'Verify the payment first' : undefined}
+        disabled={ad.status !== 'pending_review' || (!verified && !ad.free_submission)}
+        title={!verified && !ad.free_submission ? 'Verify the payment first' : undefined}
         onClick={async () => {
           const ok = await dialog.confirm({
             title: 'Publish to the billboard?',
@@ -698,6 +713,37 @@ function SettingsPanel({ run }: { run: (label: string, fn: () => Promise<unknown
           void run('Settings saved', async () => setS(await saveSettings(s)))
         }}
       >
+        <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:col-span-2">
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={s.payments_enabled !== false}
+              onChange={(e) => setS({ ...s, payments_enabled: e.target.checked })}
+              className="mt-0.5 h-4 w-4 accent-[#ff9a2e]"
+            />
+            <span>
+              <b className="text-white">Payments on (৳20 per ad)</b>
+              <span className="block text-xs text-white/50">
+                Off = ads are free. A free ad whose text passes the word check goes live right away, with no admin; flagged ones wait in the
+                Review queue. Ads already submitted keep the mode they were submitted in.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={!!s.review_all_free}
+              onChange={(e) => setS({ ...s, review_all_free: e.target.checked })}
+              className="mt-0.5 h-4 w-4 accent-[#ff9a2e]"
+            />
+            <span>
+              <b className="text-white">Review every free ad before it goes live</b>
+              <span className="block text-xs text-white/50">
+                The word check only reads text; images and videos are not checked automatically. Turn this on if someone abuses free mode.
+              </span>
+            </span>
+          </label>
+        </div>
         <div>
           <label className="label" htmlFor="mode">Payment mode</label>
           <select id="mode" className="field" value={s.payment_mode} onChange={(e) => setS({ ...s, payment_mode: e.target.value as PublicSettings['payment_mode'] })}>

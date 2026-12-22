@@ -38,6 +38,9 @@ export interface PublicSettings {
   max_video_kbps?: number
   default_info_seconds: number
   submissions_open: boolean
+  /** off = ads are free right now */
+  payments_enabled?: boolean
+  review_all_free?: boolean
   stale_upload_hours?: number
   unpaid_days?: number
   file_retention_days?: number
@@ -70,6 +73,8 @@ export interface SubmissionStatus {
   title: string
   status: AdStatus
   reference_code: string
+  free?: boolean
+  review_reasons?: { category: string; field: string }[]
   moderation_note: string | null
   created_at: string
   published_at: string | null

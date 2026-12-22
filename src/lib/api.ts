@@ -94,11 +94,21 @@ export interface CreatedSubmission {
   uploads: { bucket: string; media: SignedUpload; poster: SignedUpload | null }
 }
 
+/** Why an ad waits for an administrator (categories + fields; never the matched words). */
+export interface ReviewInfo {
+  reasons: { category: string; field: string }[]
+  /** no flagged words, but admins currently review every free ad */
+  manual_review: boolean
+}
+
+/** What finalize returns: payment details, or (free ads) live / waiting for review. */
 export interface PaymentInstructions {
   advertisement_id: string
   status: string
   reference_code: string
-  payment: {
+  free?: boolean
+  review?: ReviewInfo | null
+  payment: null | {
     mode: 'manual' | 'bkash_api'
     amount: number
     currency: 'BDT'

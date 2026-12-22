@@ -6,6 +6,7 @@ import { readTrackingToken } from '../../lib/tracking'
 import type { SubmissionStatus } from '../../lib/types'
 import { PaymentStep } from '../editor/PaymentStep'
 import { STATUS_LABELS } from '../statusLabels'
+import { CATEGORY_LABELS, FIELD_LABELS, type ScreenCategory } from '../../../supabase/functions/_shared/contentRules.ts'
 import { ShareTracking } from './ShareTracking'
 
 const EXPLAIN: Record<string, string> = {
@@ -84,7 +85,23 @@ export default function TrackPage() {
               </div>
               {label && <span className={`shrink-0 rounded-full px-2.5 py-1 text-[0.68rem] font-extrabold uppercase tracking-wider ${label.tone}`}>{label.text}</span>}
             </div>
-            <p className="text-sm text-white/70">{EXPLAIN[status.status]}</p>
+            <p className="text-sm text-white/70">
+              {status.status === 'pending_review' && status.free
+                ? 'Your ad is waiting for a quick check by our team and goes live as soon as it is approved.'
+                : EXPLAIN[status.status]}
+            </p>
+            {!!status.review_reasons?.length && (
+              <div className="rounded-xl border border-amber-300/20 bg-amber-400/10 p-3 text-sm text-amber-100">
+                <p className="font-bold">Why it needs a review</p>
+                <ul className="mt-1 list-disc pl-5 text-xs text-amber-100/85">
+                  {status.review_reasons.map((r, i) => (
+                    <li key={i}>
+                      {CATEGORY_LABELS[r.category as ScreenCategory]?.en ?? r.category} <span lang="bn">({CATEGORY_LABELS[r.category as ScreenCategory]?.bn})</span> · in {FIELD_LABELS[r.field] ?? r.field}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {status.moderation_note && <p className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-100">Reason: {status.moderation_note}</p>}
             {status.payment && (
               <p className="text-xs text-white/55">

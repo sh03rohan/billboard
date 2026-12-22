@@ -43,8 +43,8 @@ export function ViceboardApp() {
   useEffect(() => {
     if (status === 'loading' || !presenter) return
     const ad = live?.advertisement
-    presenter.setContent(ad ? adToContent(ad) : houseContent(settings.price_bdt, BACKEND_CONFIGURED && status !== 'error'))
-  }, [live, status, presenter, settings.price_bdt])
+    presenter.setContent(ad ? adToContent(ad) : houseContent(settings.price_bdt, BACKEND_CONFIGURED && status !== 'error', settings.payments_enabled === false))
+  }, [live, status, presenter, settings.price_bdt, settings.payments_enabled])
 
   const [editorOpen, setEditorOpen] = useState(false)
   const [resumeId, setResumeId] = useState<string | null>(null)
@@ -130,7 +130,7 @@ export function ViceboardApp() {
         </div>
       )}
 
-      <EditButton onClick={openEditor} />
+      <EditButton onClick={openEditor} free={settings.payments_enabled === false} />
 
       <PaymentReturnBanner
         onTrack={() => {

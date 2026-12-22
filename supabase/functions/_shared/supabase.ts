@@ -32,6 +32,8 @@ export interface Settings {
   max_video_kbps: number
   default_info_seconds: number
   submissions_open: boolean
+  payments_enabled: boolean
+  review_all_free: boolean
 }
 
 export async function loadSettings(): Promise<Settings> {

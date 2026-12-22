@@ -34,7 +34,7 @@ interface Claimed {
   advertisement_id: string
   kind: EmailKind
   email: string
-  payload: { tracking_url?: string; note?: string | null; transaction_id?: string | null }
+  payload: { tracking_url?: string; note?: string | null; transaction_id?: string | null; free?: boolean }
   attempts: number
   reference_code: string
   title: string
@@ -52,6 +52,7 @@ async function send(e: Claimed, key: string): Promise<Outcome> {
     trackingUrl: e.payload?.tracking_url ?? null,
     note: e.payload?.note ?? null,
     transactionId: e.payload?.transaction_id ?? null,
+    free: e.payload?.free === true,
   })
   const replyTo = Deno.env.get('EMAIL_REPLY_TO')
   let res: Response

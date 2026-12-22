@@ -1,7 +1,7 @@
 import { PencilIcon } from './icons'
 
 /** Persistent floating call-to-action, bottom-right. */
-export function EditButton({ onClick }: { onClick: () => void }) {
+export function EditButton({ onClick, free = false }: { onClick: () => void; free?: boolean }) {
   return (
     <button
       type="button"
@@ -17,8 +17,8 @@ export function EditButton({ onClick }: { onClick: () => void }) {
         <PencilIcon width={15} height={15} strokeWidth={2.4} />
       </span>
       EDIT BANNER
-      <span className="hidden rounded-full bg-black/15 px-2 py-0.5 text-[0.7rem] tracking-normal sm:inline">৳20</span>
-      <span className="sr-only"> — put your advertisement on the billboard for 20 taka</span>
+      <span className="hidden rounded-full bg-black/15 px-2 py-0.5 text-[0.7rem] tracking-normal sm:inline">{free ? 'FREE' : '৳20'}</span>
+      <span className="sr-only">{free ? ' — put your advertisement on the billboard, free right now' : ' — put your advertisement on the billboard for 20 taka'}</span>
     </button>
   )
 }

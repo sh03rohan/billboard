@@ -23,10 +23,11 @@ import { PaymentStep } from './PaymentStep'
 import { PreviewPane } from './PreviewPane'
 import { ShareTracking } from '../track/ShareTracking'
 import { HumanCheck, TURNSTILE_SITE_KEY } from './HumanCheck'
+import { ReviewNotice } from './ReviewNotice'
 import type { TurnstileInstance } from '@marsidev/react-turnstile'
 import { releaseMedia, type ProbedMedia } from './mediaProbe'
 
-type Step = 'compose' | 'uploading' | 'payment' | 'submitted' | 'resuming'
+type Step = 'compose' | 'uploading' | 'payment' | 'submitted' | 'live' | 'resuming'
 
 interface FormState {
   title: string
@@ -79,6 +80,14 @@ export default function EditorPanel({
   const [progress, setProgress] = useState(0)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submission, setSubmission] = useState<{ id: string; token: string; info: PaymentInstructions } | null>(null)
+  const [reviewNotice, setReviewNotice] = useState<PaymentInstructions['review']>(null)
+  const free = settings.payments_enabled === false
+  /** next screen after the upload is verified: payment, live, or waiting for review (+ popup with the reasons) */
+  const showOutcome = (id: string, token: string, info: PaymentInstructions) => {
+    setSubmission({ id, token, info })
+    setStep(info.status === 'published' ? 'live' : info.status === 'pending_review' ? 'submitted' : 'payment')
+    if (info.review) setReviewNotice(info.review)
+  }
   const abort = useRef<AbortController | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const turnstileRef = useRef<TurnstileInstance>(null)
@@ -120,10 +129,7 @@ export default function EditorPanel({
       return
     }
     finalizeSubmission(saved.id, saved.token)
-      .then((info) => {
-        setSubmission({ id: saved.id, token: saved.token, info })
-        setStep('payment')
-      })
+      .then((info) => showOutcome(saved.id, saved.token, info))
       .catch((e) => {
         setSubmitError(e instanceof ApiError ? e.message : 'Could not load the submission.')
         setStep('compose')
@@ -224,8 +230,7 @@ export default function EditorPanel({
         created_at: new Date().toISOString(),
       })
       onSubmitted()
-      setSubmission({ id: created.advertisement_id, token: created.submission_token, info })
-      setStep('payment')
+      showOutcome(created.advertisement_id, created.submission_token, info)
     } catch (e) {
       setHumanToken(null)
       turnstileRef.current?.reset()
@@ -236,12 +241,15 @@ export default function EditorPanel({
     }
   }
 
-  const steps = [
+  const steps = free ? [
+    { key: 'compose', label: 'Design' },
+    { key: 'live', label: 'Go live' },
+  ] : [
     { key: 'compose', label: 'Design' },
     { key: 'payment', label: 'Pay ৳20' },
     { key: 'submitted', label: 'Review' },
   ]
-  const activeIndex = step === 'submitted' ? 2 : step === 'payment' ? 1 : 0
+  const activeIndex = free ? (step === 'submitted' || step === 'live' ? 1 : 0) : step === 'submitted' || step === 'live' ? 2 : step === 'payment' ? 1 : 0
 
   return (
     <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink-950/75 backdrop-blur-sm sm:p-4 lg:p-6" role="dialog" aria-modal="true" aria-labelledby="editor-title" ref={dialogRef} tabIndex={-1}>
@@ -421,10 +429,12 @@ export default function EditorPanel({
                   <div className="sticky bottom-0 -mx-4 border-t border-white/8 bg-ink-900/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 sm:py-4 lg:-bottom-5 lg:-mb-5">
                     <HumanCheck ref={turnstileRef} onToken={setHumanToken} />
                     <button type="submit" className="btn-primary w-full !py-3.5">
-                      Continue to payment · ৳{settings.price_bdt}
+                      {free ? 'Publish free' : `Continue to payment · ৳${settings.price_bdt}`}
                     </button>
                     <p className="mt-2 hidden text-center text-[0.7rem] text-white/40 sm:block">
-                      Your ad is reviewed before it goes live. Pending ads never replace the live billboard.
+                      {free
+                        ? 'Free right now. Ads with words that need checking wait for our team first.'
+                        : 'Your ad is reviewed before it goes live. Pending ads never replace the live billboard.'}
                     </p>
                   </div>
                 )}
@@ -445,15 +455,30 @@ export default function EditorPanel({
               </div>
             )}
 
+            {step === 'live' && submission && (
+              <div className="space-y-4 py-4 text-center">
+                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-400/15 text-3xl" aria-hidden>🎉</div>
+                <h3 className="text-2xl font-extrabold text-white">Your ad is live!</h3>
+                <p className="mx-auto max-w-sm text-sm text-white/60">
+                  It is on the billboard for every visitor right now, and the Last Updated timer has restarted at 00. It stays up until someone
+                  else takes the spot.
+                </p>
+                <p className="font-mono text-ember-300">Reference {submission.info.reference_code}</p>
+                <ShareTracking id={submission.id} token={submission.token} reference={submission.info.reference_code} />
+                <button className="btn-primary" onClick={onClose}>See it on the billboard</button>
+              </div>
+            )}
+
             {step === 'submitted' && submission && (
               <div className="space-y-4 py-4 text-center">
                 <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-400/15 text-emerald-300">
                   <CheckIcon width={26} height={26} />
                 </div>
-                <h3 className="text-2xl font-extrabold text-white">Submitted for verification</h3>
+                <h3 className="text-2xl font-extrabold text-white">{submission.info.free ? 'Waiting for review' : 'Submitted for verification'}</h3>
                 <p className="mx-auto max-w-sm text-sm text-white/60">
-                  We are verifying your bKash payment and reviewing the content. Once approved, your ad replaces the current one for
-                  every visitor and the timer restarts at 00.
+                  {submission.info.free
+                    ? 'Our team checks your ad soon. Once approved, it replaces the current one for every visitor and the timer restarts at 00.'
+                    : 'We are verifying your bKash payment and reviewing the content. Once approved, your ad replaces the current one for every visitor and the timer restarts at 00.'}
                 </p>
                 <p className="font-mono text-ember-300">Reference {submission.info.reference_code}</p>
                 <ShareTracking id={submission.id} token={submission.token} reference={submission.info.reference_code} />
@@ -463,6 +488,7 @@ export default function EditorPanel({
           </section>
         </div>
       </div>
+      {reviewNotice && <ReviewNotice review={reviewNotice} paid={!submission?.info.free} onClose={() => setReviewNotice(null)} />}
     </div>
   )
 }

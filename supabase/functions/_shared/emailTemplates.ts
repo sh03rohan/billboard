@@ -12,6 +12,8 @@ export interface EmailData {
   /** moderator's note / reason, if any */
   note?: string | null
   transactionId?: string | null
+  /** submitted while ads were free (no payment step) */
+  free?: boolean
 }
 
 export interface RenderedEmail {
@@ -38,6 +40,21 @@ function copy(d: EmailData): Copy {
   }
   switch (d.kind) {
     case 'received':
+      if (d.free)
+        return {
+          subject: `Submission received ${d.reference} · বিজ্ঞাপন জমা হয়েছে`,
+          bn: [
+            `আপনার বিজ্ঞাপন ${t} জমা হয়েছে। রেফারেন্স কোড: ${d.reference}`,
+            'এখন VICEBOARD-এ বিজ্ঞাপন দেওয়া ফ্রি — কোনো পেমেন্ট লাগবে না। নিচের প্রাইভেট লিংকে আপনার বিজ্ঞাপনের অবস্থা দেখতে পাবেন।',
+            'লিংকটি কারো সাথে শেয়ার করবেন না।',
+          ],
+          en: [
+            `Your ad ${t} has been submitted. Reference: ${d.reference}`,
+            'Ads on VICEBOARD are free right now, so there is nothing to pay. The private link below shows where your ad stands.',
+            'Do not share this link.',
+          ],
+          button: d.trackingUrl ? { label: 'Track your ad · অবস্থা দেখুন', url: d.trackingUrl } : undefined,
+        }
       return {
         subject: `Submission received ${d.reference} · বিজ্ঞাপন জমা হয়েছে`,
         bn: [
