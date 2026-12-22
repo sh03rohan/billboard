@@ -60,6 +60,7 @@ interface Vehicle {
   v: number
   vmax: number
   len: number
+  dist: number // distance driven, turns the wheels
 }
 
 /** Deterministic mix of vehicle kinds by weight (buses capped). */
@@ -106,6 +107,7 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
         v: vmax * 0.7,
         vmax,
         len: 0,
+        dist: r() * 10,
       }
     })
 
@@ -117,6 +119,7 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
 
     const designs = new Map<Kind, Design>()
     const meshes = new Map<Kind, { slot: Slot; mesh: THREE.InstancedMesh }[]>()
+    const wheelMeshes = new Map<Kind, { set: Design['wheels'][number]; mesh: THREE.InstancedMesh }[]>()
     const c = new THREE.Color()
     for (const [kind, n] of perKind) {
       const d = VEHICLE_DESIGNS[kind]()
@@ -131,6 +134,16 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
         list.push({ slot, mesh })
       }
       meshes.set(kind, list)
+      const wl: { set: Design['wheels'][number]; mesh: THREE.InstancedMesh }[] = []
+      for (const set of d.wheels)
+        for (const slot of Object.keys(set.parts) as Slot[]) {
+          const mesh = new THREE.InstancedMesh(set.parts[slot]!, base[slot], n * set.mounts.length)
+          mesh.frustumCulled = false
+          mesh.castShadow = slot === 'tire'
+          mesh.receiveShadow = true
+          wl.push({ set, mesh })
+        }
+      wheelMeshes.set(kind, wl)
     }
     // per-vehicle colours
     for (const veh of vehicles) {
@@ -167,15 +180,20 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
 
     const group = new THREE.Group()
     for (const list of meshes.values()) for (const { mesh } of list) group.add(mesh)
+    for (const list of wheelMeshes.values()) for (const { mesh } of list) group.add(mesh)
     group.add(beams)
-    return { vehicles, meshes, designs, base, beams, beamGeo, beamMat, group }
+    return { vehicles, meshes, wheelMeshes, designs, base, beams, beamGeo, beamMat, group }
   }, [count, physicalPaint])
 
   useEffect(
     () => () => {
-      for (const d of built.designs.values()) Object.values(d.parts).forEach((g) => g?.dispose())
+      for (const d of built.designs.values()) {
+        Object.values(d.parts).forEach((g) => g?.dispose())
+        for (const w of d.wheels) Object.values(w.parts).forEach((g) => g?.dispose())
+      }
       Object.values(built.base).forEach((m) => m.dispose())
       for (const list of built.meshes.values()) for (const { mesh } of list) mesh.dispose()
+      for (const list of built.wheelMeshes.values()) for (const { mesh } of list) mesh.dispose()
       built.beams.dispose()
       built.beamGeo.dispose()
       built.beamMat.dispose()
@@ -183,12 +201,12 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
     [built],
   )
 
-  const s = useMemo(() => ({ m: new THREE.Matrix4(), b: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), up: new THREE.Vector3(0, 1, 0), c: new THREE.Color(), bm: new THREE.Matrix4(), bp: new THREE.Vector3(), bq: new THREE.Quaternion(), bs: new THREE.Vector3() }), [])
+  const s = useMemo(() => ({ m: new THREE.Matrix4(), b: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), up: new THREE.Vector3(0, 1, 0), c: new THREE.Color(), bm: new THREE.Matrix4(), bp: new THREE.Vector3(), bq: new THREE.Quaternion(), bs: new THREE.Vector3(), w: new THREE.Matrix4(), wr: new THREE.Matrix4(), z: new THREE.Vector3(0, 0, 1) }), [])
 
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     const t = clock.elapsedTime
-    const { vehicles, meshes, beams } = built
+    const { vehicles, meshes, wheelMeshes, beams } = built
     vehicles.forEach((veh, i) => {
       const def = LANE_DEFS[veh.lane]
       const spec = KINDS[veh.kind]
@@ -223,6 +241,7 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
       const braking = dv < -0.02 || veh.v < 0.3
       veh.v = Math.max(0, veh.v + dv)
       veh.pos += veh.v * def.dir * dt
+      veh.dist += veh.v * dt
       if (veh.pos * def.dir > RANGE) veh.pos -= def.dir * RANGE * 2
 
       // pose
@@ -235,6 +254,14 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
         mesh.setMatrixAt(veh.slot, s.m)
         if (slot === 'tail') mesh.setColorAt(veh.slot, s.c.setRGB(1, 0.08, 0.15).multiplyScalar(braking ? 4.5 : 1.4))
       }
+      // wheels roll without slipping: angle = distance / radius (clockwise seen from the right side)
+      for (const { set, mesh } of wheelMeshes.get(veh.kind)!) {
+        s.wr.makeRotationAxis(s.z, -veh.dist / set.radius)
+        set.mounts.forEach(([mx, my, mz], k) => {
+          s.w.copy(s.m).multiply(s.bm.makeTranslation(mx, my, mz)).multiply(s.wr)
+          mesh.setMatrixAt(veh.slot * set.mounts.length + k, s.w)
+        })
+      }
       const bw = spec.beam
       s.b.copy(s.m).multiply(s.bm.compose(s.bp.set(veh.len / 2 + bw * 1.1, 0.03, 0), s.bq, s.bs.set(bw * 2.2, 1, bw)))
       beams.setMatrixAt(i, s.b)
@@ -244,6 +271,7 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
         mesh.instanceMatrix.needsUpdate = true
         if (slot === 'tail' && mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       }
+    for (const list of wheelMeshes.values()) for (const { mesh } of list) mesh.instanceMatrix.needsUpdate = true
     beams.instanceMatrix.needsUpdate = true
   })
 

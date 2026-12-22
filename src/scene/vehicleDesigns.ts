@@ -45,15 +45,31 @@ export type Slot =
   | 'shirt'
   | 'jacket'
   | 'pants'
-export type Design = { length: number; width: number; parts: Partial<Record<Slot, THREE.BufferGeometry>> }
+/** A wheel shape (built around its hub at the origin) and where it is mounted; these parts spin. */
+export type WheelSet = { radius: number; parts: Partial<Record<Slot, THREE.BufferGeometry>>; mounts: [number, number, number][] }
+export type Design = { length: number; width: number; parts: Partial<Record<Slot, THREE.BufferGeometry>>; wheels: WheelSet[] }
 
 type Bag = Partial<Record<Slot, THREE.BufferGeometry[]>>
 type V2 = [number, number]
 function put(bag: Bag, slot: Slot, g: THREE.BufferGeometry) {
   ;(bag[slot] ??= []).push(g)
 }
-function finish(bag: Bag, length: number, width: number): Design {
-  const parts: Design['parts'] = {}
+// wheels are collected separately per vehicle so they can rotate
+const wheelSets = new WeakMap<Bag, Map<string, { radius: number; bag: Bag; mounts: [number, number, number][] }>>()
+function mountWheel(bag: Bag, key: string, radius: number, at: [number, number, number], build: (wb: Bag) => void) {
+  let sets = wheelSets.get(bag)
+  if (!sets) wheelSets.set(bag, (sets = new Map()))
+  let set = sets.get(key)
+  if (!set) {
+    set = { radius, bag: {}, mounts: [] }
+    build(set.bag)
+    sets.set(key, set)
+  }
+  set.mounts.push(at)
+}
+
+function mergeBag(bag: Bag): Partial<Record<Slot, THREE.BufferGeometry>> {
+  const parts: Partial<Record<Slot, THREE.BufferGeometry>> = {}
   for (const k of Object.keys(bag) as Slot[]) {
     const list = bag[k]!.map((g) => {
       const n = g.index ? g.toNonIndexed() : g
@@ -63,8 +79,14 @@ function finish(bag: Bag, length: number, width: number): Design {
     parts[k] = mergeGeometries(list)!
     bag[k]!.forEach((g) => g.dispose())
   }
-  return { length, width, parts }
+  return parts
 }
+
+function finish(bag: Bag, length: number, width: number): Design {
+  const wheels: WheelSet[] = [...(wheelSets.get(bag)?.values() ?? [])].map((w) => ({ radius: w.radius, mounts: w.mounts, parts: mergeBag(w.bag) }))
+  return { length, width, parts: mergeBag(bag), wheels }
+}
+
 
 // --- primitives ------------------------------------------------------------------------
 const box = (lx: number, ly: number, lz: number, x: number, y: number, z = 0) => new THREE.BoxGeometry(lx, ly, lz).translate(x, y, z)
@@ -130,16 +152,18 @@ function pair(bag: Bag, slot: Slot, make: (s: 1 | -1) => THREE.BufferGeometry) {
 // --- shared details ----------------------------------------------------------------------
 function wheel(bag: Bag, x: number, z: number, r: number, w: number, opts: { dual?: boolean; spokes?: number } = {}) {
   const s = Math.sign(z) || 1
-  const outer = z + (s * w) / 2
-  put(bag, 'tire', new THREE.CylinderGeometry(r, r, w, 24).rotateX(Math.PI / 2).translate(x, r, z))
-  put(bag, 'tire', new THREE.TorusGeometry(r - 0.04, 0.04, 6, 24).translate(x, r, outer)) // rounded sidewall
-  put(bag, 'trim', new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.03, 20).rotateX(Math.PI / 2).translate(x, r, outer + s * 0.005)) // dark barrel
-  put(bag, 'rim', new THREE.TorusGeometry(r * 0.58, 0.022, 4, 24).translate(x, r, outer + s * 0.02)) // rim lip
   const n = opts.spokes ?? 5
-  for (let i = 0; i < n; i++)
-    put(bag, 'rim', new THREE.BoxGeometry(r * 0.48, r * 0.12, 0.03).translate(r * 0.3, 0, 0).rotateZ((i / n) * Math.PI * 2).translate(x, r, outer + s * 0.02))
-  put(bag, 'chrome', new THREE.CylinderGeometry(r * 0.14, r * 0.17, 0.05, 12).rotateX(Math.PI / 2).translate(x, r, outer + s * 0.035))
-  if (opts.dual) put(bag, 'tire', new THREE.CylinderGeometry(r, r, w, 24).rotateX(Math.PI / 2).translate(x, r, z - s * (w + 0.03)))
+  mountWheel(bag, `car|${r}|${w}|${opts.dual ? 1 : 0}|${n}|${s}`, r, [x, r, z], (wb) => {
+    const outer = (s * w) / 2
+    put(wb, 'tire', new THREE.CylinderGeometry(r, r, w, 24).rotateX(Math.PI / 2))
+    put(wb, 'tire', new THREE.TorusGeometry(r - 0.04, 0.04, 6, 24).translate(0, 0, outer)) // rounded sidewall
+    put(wb, 'trim', new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.03, 20).rotateX(Math.PI / 2).translate(0, 0, outer + s * 0.005)) // dark barrel
+    put(wb, 'rim', new THREE.TorusGeometry(r * 0.58, 0.022, 4, 24).translate(0, 0, outer + s * 0.02)) // rim lip
+    for (let i = 0; i < n; i++) put(wb, 'rim', new THREE.BoxGeometry(r * 0.48, r * 0.12, 0.03).translate(r * 0.3, 0, 0).rotateZ((i / n) * Math.PI * 2).translate(0, 0, outer + s * 0.02))
+    put(wb, 'chrome', new THREE.CylinderGeometry(r * 0.14, r * 0.17, 0.05, 12).rotateX(Math.PI / 2).translate(0, 0, outer + s * 0.035))
+    for (let i = 0; i < 5; i++) put(wb, 'chrome', new THREE.CylinderGeometry(0.018, 0.018, 0.03, 6).rotateX(Math.PI / 2).translate(Math.cos((i / 5) * Math.PI * 2) * r * 0.1, Math.sin((i / 5) * Math.PI * 2) * r * 0.1, outer + s * 0.06)) // lug nuts
+    if (opts.dual) put(wb, 'tire', new THREE.CylinderGeometry(r, r, w, 24).rotateX(Math.PI / 2).translate(0, 0, -s * (w + 0.03)))
+  })
 }
 
 /** Rectangular headlamp: dark bezel, chrome reflector, twin lenses, DRL strip on top, amber turn signal outboard. */
@@ -597,13 +621,14 @@ export function cityBus(): Design {
 // ======================================================================================
 // two-wheelers
 function bikeWheel(bag: Bag, x: number, R: number, tube: number, spokes = 5) {
-  const y = R + tube
-  put(bag, 'tire', new THREE.TorusGeometry(R, tube, 8, 28).translate(x, y, 0))
-  put(bag, 'trim', new THREE.TorusGeometry(R - tube * 0.9, 0.018, 4, 24).translate(x, y, 0))
-  for (let i = 0; i < spokes; i++)
-    put(bag, 'rim', new THREE.BoxGeometry(R - tube, 0.03, 0.03).translate((R - tube) / 2, 0, 0).rotateZ((i / spokes) * Math.PI * 2).translate(x, y, 0))
-  put(bag, 'chrome', new THREE.CylinderGeometry(R * 0.55, R * 0.55, 0.012, 18).rotateX(Math.PI / 2).translate(x, y, 0.05))
-  put(bag, 'trim', new THREE.CylinderGeometry(0.035, 0.035, 0.16, 10).rotateX(Math.PI / 2).translate(x, y, 0))
+  mountWheel(bag, `bike|${R}|${tube}|${spokes}`, R + tube, [x, R + tube, 0], (wb) => {
+    put(wb, 'tire', new THREE.TorusGeometry(R, tube, 8, 28))
+    put(wb, 'trim', new THREE.TorusGeometry(R - tube * 0.9, 0.018, 4, 24))
+    for (let i = 0; i < spokes; i++) put(wb, 'rim', new THREE.BoxGeometry(R - tube, 0.03, 0.03).translate((R - tube) / 2, 0, 0).rotateZ((i / spokes) * Math.PI * 2))
+    put(wb, 'chrome', new THREE.CylinderGeometry(R * 0.55, R * 0.55, 0.012, 18).rotateX(Math.PI / 2).translate(0, 0, 0.05))
+    for (let i = 0; i < 6; i++) put(wb, 'trim', new THREE.CylinderGeometry(0.012, 0.012, 0.014, 6).rotateX(Math.PI / 2).translate(Math.cos(i) * R * 0.42, Math.sin(i) * R * 0.42, 0.056)) // disc holes
+    put(wb, 'trim', new THREE.CylinderGeometry(0.035, 0.035, 0.16, 10).rotateX(Math.PI / 2))
+  })
 }
 
 function fender(bag: Bag, x: number, y: number, r: number, width: number, a0: number, a1: number) {
