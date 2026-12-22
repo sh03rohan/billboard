@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePresenter } from './hooks/usePresenter'
 import { adToContent, houseContent } from './billboard/content'
 import type { TimerSource } from './scene/Billboard3D'
@@ -15,10 +15,12 @@ import { FlatBillboard } from './ui/FlatBillboard'
 import { AccessibleBillboard } from './ui/AccessibleBillboard'
 import { displayDomain } from './billboard/overlayPainter'
 import { ExternalIcon, CloseIcon } from './ui/icons'
+import { lazyRetry } from './lib/lazyRetry'
+import { LoadBoundary, LoadFailed } from './ui/LoadBoundary'
 
-const CityScene = lazy(() => import('./scene/CityScene').then((m) => ({ default: m.CityScene })))
-const EditorPanel = lazy(() => import('./ui/editor/EditorPanel'))
-const SubmissionsPanel = lazy(() => import('./ui/SubmissionsPanel'))
+const CityScene = lazyRetry(() => import('./scene/CityScene').then((m) => ({ default: m.CityScene })))
+const EditorPanel = lazyRetry(() => import('./ui/editor/EditorPanel'))
+const SubmissionsPanel = lazyRetry(() => import('./ui/SubmissionsPanel'))
 
 export function ViceboardApp() {
   const reducedMotion = useMemo(prefersReducedMotion, [])
@@ -77,6 +79,15 @@ export function ViceboardApp() {
   return (
     <main className="relative h-full w-full overflow-hidden bg-ink-950">
       {!presenter ? null : hasWebGL ? (
+        <LoadBoundary
+          onError={() => setSceneReady(true)}
+          fallback={
+            <>
+              <FlatBillboard presenter={presenter} timer={timer} note="The live billboard is shown in 2D until the 3D city loads." />
+              <LoadFailed what="The 3D city" className="absolute inset-x-4 top-24 z-20" />
+            </>
+          }
+        >
         <Suspense fallback={null}>
           <CityScene
             presenter={presenter}
@@ -90,6 +101,7 @@ export function ViceboardApp() {
             onReady={() => setTimeout(() => setSceneReady(true), 350)}
           />
         </Suspense>
+        </LoadBoundary>
       ) : (
         <FlatBillboard presenter={presenter} timer={timer} />
       )}
@@ -141,6 +153,7 @@ export function ViceboardApp() {
 
       {hasWebGL && <SceneLoader ready={sceneReady} />}
 
+      <LoadBoundary fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/75 p-4"><LoadFailed what="The editor" /></div>}>
       <Suspense fallback={null}>
         {editorOpen && (
           <EditorPanel
@@ -167,6 +180,7 @@ export function ViceboardApp() {
           />
         )}
       </Suspense>
+      </LoadBoundary>
     </main>
   )
 }

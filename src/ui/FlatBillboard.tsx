@@ -3,7 +3,7 @@ import type { TimerSource } from '../scene/Billboard3D'
 import { FlatStage } from './FlatStage'
 
 /** Graceful fallback when WebGL is unavailable: the billboard in 2D. */
-export function FlatBillboard({ presenter, timer }: { presenter: BillboardPresenter; timer: React.RefObject<TimerSource> }) {
+export function FlatBillboard({ presenter, timer, note }: { presenter: BillboardPresenter; timer: React.RefObject<TimerSource>; note?: string }) {
   return (
     <div className="fixed inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_50%_80%,#5a1f4a_0%,#1a0b1f_45%,#07040a_100%)] px-4">
       <div className="w-full max-w-5xl">
@@ -11,7 +11,7 @@ export function FlatBillboard({ presenter, timer }: { presenter: BillboardPresen
           <FlatStage presenter={presenter} timer={timer} />
         </div>
         <p className="mt-4 text-center text-xs text-white/50">
-          Your browser does not support WebGL, so the 3D city is not available. The live billboard is shown in 2D.
+          {note ?? 'Your browser does not support WebGL, so the 3D city is not available. The live billboard is shown in 2D.'}
         </p>
       </div>
     </div>
