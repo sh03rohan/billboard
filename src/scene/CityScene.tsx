@@ -4,6 +4,7 @@ import { PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
 import type { BillboardPresenter } from '../billboard/presenter'
 import { Atmosphere } from './Atmosphere'
+import { Rain } from './Rain'
 import { useDayLook, useDayLookEffect } from './useDayLook'
 import { setWindowLevel } from './buildingKit'
 import { Billboard3D, type TimerSource } from './Billboard3D'
@@ -81,6 +82,7 @@ export function CityScene({
         <PlazaFurniture />
         <Pedestrians count={quality.pedestrians} />
         <Traffic count={reducedMotion ? Math.ceil(quality.cars / 2) : quality.cars} physicalPaint={quality.physicalPaint} />
+        <Rain count={quality.tier === 'high' ? 9000 : quality.tier === 'medium' ? 6000 : 3000} />
       </Suspense>
       <CameraRig resetSignal={resetSignal} reducedMotion={reducedMotion} onInteract={onInteract} />
       {bloom && <Bloom strength={quality.tier === 'high' ? day.bloom : day.bloom * 0.85} threshold={day.bloomThreshold} radius={0.6} samples={quality.tier === 'high' ? 4 : 2} />}

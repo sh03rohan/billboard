@@ -24,6 +24,8 @@ const skyFragment = /* glsl */ `
   uniform vec3 uCloudShade;
   uniform vec3 uGround;
   uniform float uStars;
+  uniform float uCover;
+  uniform float uFlash;
   varying vec3 vDir;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
@@ -63,13 +65,22 @@ const skyFragment = /* glsl */ `
     // stratus streaks lit from below by the setting sun
     if (uClouds > 0.0 && h > 0.0) {
       vec2 cp = d.xz / (h + 0.12);
-      cp *= vec2(0.6, 2.4);
-      cp.x += uTime * 0.004;
+      cp *= vec2(0.6, 2.4 - 1.2 * uCover);
+      cp.x += uTime * (0.004 + 0.006 * uCover);
       float n = fbm(cp * 1.3);
-      float c = smoothstep(0.52, 0.78, n) * smoothstep(0.0, 0.06, h) * (1.0 - smoothstep(0.3, 0.6, h));
+      float c = smoothstep(0.52 - 0.34 * uCover, 0.78 - 0.24 * uCover, n) * smoothstep(0.0, 0.06, h)
+              * (1.0 - smoothstep(0.3 + 0.55 * uCover, 0.6 + 0.4 * uCover, h));
       vec3 cloudCol = mix(uCloudShade, uCloudLit, pow(sd, 3.0) * 0.9 + 0.1);
       col = mix(col, cloudCol, c * 0.75 * uClouds);
     }
+
+    // overcast: a grey veil over the whole sky, lit softly by the sun's side
+    if (uCover > 0.3 && h > -0.02) {
+      vec3 veil = mix(uCloudShade, uCloudLit, 0.3 + 0.35 * pow(sd, 2.0));
+      col = mix(col, veil, smoothstep(0.3, 1.0, uCover) * 0.8 * smoothstep(-0.02, 0.12, h));
+    }
+    // lightning
+    col += vec3(0.75, 0.8, 1.0) * uFlash * (0.6 + 0.4 * smoothstep(0.0, 0.4, h));
 
     // stars at night: a sparse hashed field above the haze, gently twinkling
     if (uStars > 0.0 && h > 0.04) {
@@ -105,6 +116,8 @@ export function createSkyMaterial(clouds = 1, l: DayLook = getDayLook()) {
       uCloudShade: { value: new THREE.Vector3() },
       uGround: { value: new THREE.Vector3() },
       uStars: { value: 0 },
+      uCover: { value: 0 },
+      uFlash: { value: 0 },
     },
     vertexShader: skyVertex,
     fragmentShader: skyFragment,
@@ -127,6 +140,7 @@ function applySky(m: THREE.ShaderMaterial, l: DayLook) {
   ;(u.uCloudShade.value as THREE.Vector3).set(...l.cloudShade)
   ;(u.uGround.value as THREE.Vector3).set(...l.ground)
   u.uStars.value = l.stars
+  u.uCover.value = l.cover
 }
 
 /**
@@ -208,8 +222,26 @@ export function Atmosphere({ shadows, clouds }: { shadows: boolean; clouds: bool
 
   useEffect(() => () => skyMat.dispose(), [skyMat])
 
+  // lightning: irregular double flashes every few seconds during a thunderstorm
+  const flash = useRef({ next: 3, t: 0, level: 0 })
   useFrame((_, dt) => {
     skyMat.uniforms.uTime.value += dt
+    const f = flash.current
+    const l = getDayLook()
+    if (l.lightning) {
+      f.t += dt
+      if (f.t >= f.next) {
+        f.t = 0
+        f.next = 4 + Math.random() * 10
+        f.level = 1
+      }
+    }
+    // fast decay with a second flicker
+    f.level = Math.max(0, f.level - dt * 4.5)
+    const k = f.level > 0 ? f.level * (f.level > 0.55 && f.level < 0.7 ? 0.3 : 1) : 0
+    skyMat.uniforms.uFlash.value = k * 0.9
+    const hemi = hemiRef.current
+    if (hemi) hemi.intensity = l.hemi[2] + k * 2.2
   })
 
   return (

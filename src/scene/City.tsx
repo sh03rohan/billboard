@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { useDayLookEffect } from './useDayLook'
 import { buildingGeometry, facadeMaterial, facadeTile, roofMaterial } from './buildingKit'
 import {
   asphaltTexture,
@@ -220,6 +221,17 @@ function Roads() {
   const aLen = WORLD * 2
   const matA = useMemo(() => parts.mkAsphalt(aLen, ROAD_A1 - ROAD_A0), [parts, aLen])
   const matB = useMemo(() => parts.mkAsphalt(ROAD_B1 - ROAD_B0, WORLD - ROAD_A1), [parts])
+  // wet streets after rain: darker, smoother, more reflective (the sky and lights show in them)
+  useDayLookEffect(
+    (l) => {
+      for (const m of [matA, matB]) {
+        m.roughness = THREE.MathUtils.lerp(look.road.roughness, 0.16, l.wet)
+        m.envMapIntensity = THREE.MathUtils.lerp(look.road.env, 2.0, l.wet)
+        m.color.setScalar(THREE.MathUtils.lerp(1, 0.6, l.wet))
+      }
+    },
+    [matA, matB],
+  )
   useEffect(() => () => {
     matA.dispose()
     matB.dispose()

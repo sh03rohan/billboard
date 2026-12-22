@@ -1,4 +1,5 @@
 import { LOOKS, type Look } from './looks'
+import { getWeather, subscribeWeather, type Weather, type WeatherKind } from './weather'
 
 // Pure maths, no three.js: this module is also used by the page header, which
 // must not pull the 3D library into the first download.
@@ -42,6 +43,19 @@ export interface DayLook extends Look {
   sunDir: [number, number, number]
   phase: 'night' | 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'dusk'
   elevation: number
+  // ---- weather (weather.ts) ----
+  weather: WeatherKind
+  /** cloud cover 0 … 1 */
+  cover: number
+  /** falling rain 0 … 1 */
+  rain: number
+  /** fog / haze 0 … 1 */
+  fogAmount: number
+  /** wet streets 0 … 1 */
+  wet: number
+  lightning: boolean
+  windMs: number
+  temperatureC: number | null
 }
 
 // ---------------------------------------------------------------------------
@@ -82,7 +96,7 @@ const MOON_DIR: V3 = norm([-0.45, 0.78, 0.43])
 // Keyframes, by sun elevation (degrees). Evening and morning differ near the
 // horizon (warm golden vs. softer pink dawn).
 // ---------------------------------------------------------------------------
-type Key = Omit<DayLook, 'keyDir' | 'sunDir' | 'phase' | 'elevation' | 'label' | 'tint' | 'road'>
+type Key = Omit<DayLook, 'keyDir' | 'sunDir' | 'phase' | 'elevation' | 'label' | 'tint' | 'road' | 'weather' | 'cover' | 'rain' | 'fogAmount' | 'wet' | 'lightning' | 'windMs' | 'temperatureC'>
 const extra = { cloudLit: [1.3, 0.55, 0.32] as [number, number, number], cloudShade: [0.38, 0.12, 0.32] as [number, number, number] }
 
 const NIGHT: Key = {
@@ -220,6 +234,52 @@ function phaseOf(elevation: number, morning: boolean): DayLook['phase'] {
   return 'noon'
 }
 
+const NO_WEATHER = { weather: 'clear' as WeatherKind, cover: 0.05, rain: 0, fogAmount: 0, wet: 0, lightning: false, windMs: 2, temperatureC: null }
+
+/**
+ * Weather on top of the time of day: overcast skies take the sun's strength
+ * and turn the sky grey; rain and fog thicken the haze; lamps and headlights
+ * come on in a dark storm; wet streets reflect more.
+ */
+export function applyWeather(l: DayLook, w: Weather): DayLook {
+  const day = clamp01((l.elevation + 6) / 16)
+  const heavy = clamp01((w.cover - 0.3) / 0.7)
+  const grey = (c: V3, amount: number, level: number): V3 => {
+    const y = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15
+    return lerp3(c, [y * level, y * level * 1.02, y * level * 1.08], amount)
+  }
+  const fogTo = lerpHex('#1a1822', '#98a1ac', day)
+  const fogMix = clamp01(Math.max(w.rain * 0.6, w.fog * 0.85, heavy * 0.35))
+  return {
+    ...l,
+    sunIntensity: l.sunIntensity * (1 - 0.8 * heavy) * (1 - 0.35 * w.fog),
+    hemi: [lerpHex(l.hemi[0], '#aab2be', heavy * 0.55 * day), l.hemi[1], l.hemi[2] * (1 + 0.15 * heavy * day)],
+    fill: [l.fill[0], l.fill[1] * (1 - 0.4 * heavy)],
+    fog: [lerpHex(l.fog[0], fogTo, fogMix), l.fog[1] * (1 + 0.9 * w.rain + 2.4 * w.fog + 0.4 * heavy)],
+    exposure: l.exposure * (1 - 0.06 * heavy * day),
+    envIntensity: l.envIntensity * (1 + 0.35 * w.wet),
+    sky: {
+      zenith: grey(l.sky.zenith, heavy * 0.75, 0.9),
+      upper: grey(l.sky.upper, heavy * 0.75, 0.95),
+      mid: grey(l.sky.mid, heavy * 0.7, 1.0),
+      horizon: grey(l.sky.horizon, heavy * 0.65, 1.0),
+    },
+    cloudLit: lerp3(l.cloudLit, lerp3([0.14, 0.14, 0.18], [0.86, 0.88, 0.92], day), heavy * 0.8),
+    cloudShade: lerp3(l.cloudShade, lerp3([0.05, 0.05, 0.07], [0.44, 0.46, 0.52], day), heavy * 0.8),
+    lamps: Math.max(l.lamps, Math.min(0.8, 0.35 * heavy + 0.45 * w.rain + 0.45 * w.fog)),
+    windows: l.windows * (1 + 0.6 * heavy * day),
+    stars: l.stars * (1 - w.cover),
+    weather: w.kind,
+    cover: w.cover,
+    rain: w.rain,
+    fogAmount: w.fog,
+    wet: w.wet,
+    lightning: w.lightning,
+    windMs: w.windMs,
+    temperatureC: w.temperatureC,
+  }
+}
+
 export function lookForSun(elevation: number, azimuth: number): DayLook {
   const morning = azimuth < 180
   const keys = morning ? MORNING_KEYS : EVENING_KEYS
@@ -246,6 +306,7 @@ export function lookForSun(elevation: number, azimuth: number): DayLook {
     keyDir,
     phase: phaseOf(elevation, morning),
     elevation,
+    ...NO_WEATHER,
   }
 }
 
@@ -262,6 +323,7 @@ function staticLook(l: Look): DayLook {
     sunDir: d,
     phase: 'golden',
     elevation: Math.asin(d[1]) * (180 / Math.PI),
+    ...NO_WEATHER,
   }
 }
 
@@ -301,11 +363,15 @@ export function cityNow(): Date {
   return new Date(startedAt + (Date.now() - startedAt) * timelapse)
 }
 
-export function computeLook(date = cityNow()): DayLook {
+function timeLook(date: Date): DayLook {
   if (lookParam && lookParam in LOOKS) return staticLook(LOOKS[lookParam])
   if (timeParam && timeParam in NAMED) return lookForSun(...NAMED[timeParam])
   const { elevation, azimuth } = sunPosition(date)
   return lookForSun(elevation, azimuth)
+}
+
+export function computeLook(date = cityNow()): DayLook {
+  return applyWeather(timeLook(date), getWeather())
 }
 
 /** A named fixed moment (?time=night), shown instead of a clock. */
@@ -321,6 +387,7 @@ type Listener = (l: DayLook) => void
 let current: DayLook = computeLook()
 const listeners = new Set<Listener>()
 let timer: ReturnType<typeof setInterval> | null = null
+let weatherHooked = false
 
 export function getDayLook(): DayLook {
   return current
@@ -328,6 +395,14 @@ export function getDayLook(): DayLook {
 
 export function subscribeDayLook(fn: Listener): () => void {
   listeners.add(fn)
+  if (!weatherHooked && typeof window !== 'undefined') {
+    // new weather: update the look right away instead of at the next tick
+    weatherHooked = true
+    subscribeWeather(() => {
+      current = computeLook()
+      listeners.forEach((l) => l(current))
+    })
+  }
   if (!timer && typeof window !== 'undefined') {
     // the sun moves ~0.25° a minute; with a timelapse, update more often
     const every = timelapse > 1 ? 250 : 20_000

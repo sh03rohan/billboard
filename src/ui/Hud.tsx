@@ -89,7 +89,7 @@ export function Hud({
             <p
               className={`hidden text-xs font-semibold text-white/60 transition-opacity duration-700 sm:block ${showHint ? 'opacity-100' : 'opacity-0'}`}
             >
-              Drag to look around · Scroll to zoom
+              Drag to look around · Scroll to zoom · Weather: MET Norway
             </p>
           )}
         </div>

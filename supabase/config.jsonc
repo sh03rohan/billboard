@@ -458,7 +458,8 @@
     "bkash-callback": { "verify_jwt": false },
     "admin-actions": { "verify_jwt": false },
     "cleanup": { "verify_jwt": false },
-    "notify": { "verify_jwt": false }
+    "notify": { "verify_jwt": false },
+    "weather": { "verify_jwt": false }
   },
 
   "edge_runtime": {
