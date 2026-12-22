@@ -80,6 +80,21 @@ export function isValidHttpUrl(raw: string): boolean {
   }
 }
 
+/** Optional notification address: trimmed, lower-cased; '' when empty. */
+export function normalizeEmail(raw: unknown): string {
+  return clean(raw).toLowerCase()
+}
+
+/** Same rule as the ad_contacts check constraint in the database. */
+export function isValidEmail(email: string): boolean {
+  return (
+    email.length >= 6 &&
+    email.length <= 254 &&
+    !email.includes('..') &&
+    /^[^@\s]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,63}$/i.test(email)
+  )
+}
+
 export function mediaKind(mime: string): 'image' | 'video' | null {
   if (mime === 'video/mp4') return 'video'
   if (mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp') return 'image'

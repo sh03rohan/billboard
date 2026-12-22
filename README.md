@@ -235,6 +235,16 @@ The SQL suite checks the security boundaries and the whole workflow:
 
 ---
 
+## Email notifications (optional)
+
+Submitters can leave an email address in the editor. It is never shown on the billboard and only admins see it, masked (`b***@example.com`).
+
+- **What is sent** (Bangla + English): submission received (with the private tracking link), payment confirmed, payment not verified (with the reason), ad live, ad not approved, ad removed, ad replaced by a newer one.
+- **How:** status changes queue rows in `email_outbox` through database triggers, so every path (editor, bKash callback, admin dashboard) is covered. The `notify` Edge Function sends them through [Resend](https://resend.com). It is woken right after an email is queued (pg_net) and every 10 minutes by pg_cron for retries.
+- **Reliability:** each email is sent at most once (unique per ad and event, plus a Resend idempotency key). Temporary errors are retried with back-off. A bad address fails and shows in the admin card with a "Send failed emails again" button. When the daily or monthly limit is reached (`EMAIL_DAILY_LIMIT`, `EMAIL_MONTHLY_LIMIT`), emails wait instead of being lost.
+- **Privacy:** the tracking link is stored only until its email is sent. Addresses are deleted with abandoned submissions and erased once an ad's history passes the retention period.
+- **Setup:** set `RESEND_API_KEY` as an Edge Function secret. Without it nothing is sent and emails wait in the queue. Resend's test sender `onboarding@resend.dev` only delivers to your own Resend account address. To email real visitors, verify a domain in Resend and set `EMAIL_FROM` to an address on it.
+
 ## Payment security notes
 
 - The browser never decides that a payment succeeded. Manual TrxIDs are stored as **pending** until an admin verifies them against the bKash account. In API mode, only the server's own `execute` / `status` call to bKash can mark a payment verified, and only for a completed **৳20 BDT** sale with the matching invoice number.
@@ -247,7 +257,7 @@ The SQL suite checks the security boundaries and the whole workflow:
 - **bKash merchant credentials are not included.** API mode is fully implemented to bKash's Tokenized Checkout v1.2.0-beta flow and was tested against a local mock of those endpoints, but it has not been run against the real sandbox. Check the endpoint paths and fields against the integration guide bKash gives you with your credentials before going live. Until then, use **manual** mode.
 - Manual mode depends on an admin checking each TrxID in the bKash app or merchant panel. bKash offers no public API for verifying a personal-account TrxID.
 - Moderation is always manual; there is no automatic content scanning.
-- Submissions are tracked on the submitter's device (`localStorage`, under "My submissions"). Clearing browser data loses the tracking link, but not the submission itself.
+- Submissions are tracked on the submitter's device (`localStorage`, under "My submissions"). Clearing browser data loses the tracking link, but not the submission itself, and submitters who left an email address also have the link in their first email.
 - Abandoned uploads (`awaiting_media`) are not purged automatically. A scheduled cleanup (e.g. `pg_cron`) can be added.
 - The city is generated in code rather than loaded from GLB files. This keeps the download small and avoids any licensing questions, but it means stylized rather than photo-scanned realism.
 - Videos must be MP4/H.264 for universal playback. Safari in Low Power Mode may block autoplay until the first tap; the poster shows until then.

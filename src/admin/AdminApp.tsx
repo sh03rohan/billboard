@@ -6,6 +6,7 @@ import { BACKEND_CONFIGURED } from '../lib/env'
 import { formatElapsed, elapsedSince } from '../lib/time'
 import type { AdStatus, LiveBillboard, PublicSettings } from '../lib/types'
 import {
+  emailStatus,
   emergencyReset,
   getLive,
   getSettings,
@@ -16,12 +17,14 @@ import {
   publishAd,
   rejectAd,
   removeAd,
+  retryEmails,
   reviewPayment,
   saveSettings,
   signedMediaUrl,
   type AdminAd,
   type AdminPayment,
   type AuditEntry,
+  type EmailStatusRow,
 } from './adminApi'
 
 type Tab = 'queue' | 'payments' | 'live' | 'history' | 'settings'
@@ -135,6 +138,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
   const dialog = useAdminDialog()
   const [tab, setTab] = useState<Tab>('queue')
   const [ads, setAds] = useState<AdminAd[]>([])
+  const [emails, setEmails] = useState<EmailStatusRow[]>([])
   const [payments, setPayments] = useState<AdminPayment[]>([])
   const [live, setLive] = useState<LiveBillboard | null>(null)
   const [audit, setAudit] = useState<AuditEntry[]>([])
@@ -150,6 +154,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
         listAudit(),
       ])
       setAds(a)
+      setEmails(await emailStatus(a.map((x) => x.id)).catch(() => []))
       setPayments(p)
       setLive(l)
       setAudit(au)
@@ -177,6 +182,8 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
   }
 
   const paymentsFor = (adId: string) => payments.filter((p) => p.advertisement_id === adId)
+  const emailsFor = (adId: string) => emails.filter((e) => e.advertisement_id === adId)
+  const retry = (adId: string) => run('Failed emails queued again', () => retryEmails(adId))
   const queue = ads.filter((a) => a.status === 'pending_review' || a.status === 'pending_payment')
   const history = ads.filter((a) => ['published', 'superseded', 'removed', 'rejected'].includes(a.status))
   const pendingPayments = payments.filter((p) => p.payment_status === 'pending').length
@@ -226,7 +233,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
           <section className="space-y-4">
             {queue.length === 0 && <Empty text="Nothing waiting for review." />}
             {queue.map((ad) => (
-              <AdCard key={ad.id} ad={ad} payments={paymentsFor(ad.id)}>
+              <AdCard key={ad.id} ad={ad} payments={paymentsFor(ad.id)} emails={emailsFor(ad.id)} onRetryEmails={retry}>
                 <AdActions ad={ad} payments={paymentsFor(ad.id)} session={session} run={run} />
               </AdCard>
             ))}
@@ -241,7 +248,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
           <section className="space-y-4">
             {history.length === 0 && <Empty text="No published advertisements yet." />}
             {history.map((ad) => (
-              <AdCard key={ad.id} ad={ad} payments={paymentsFor(ad.id)} compact>
+              <AdCard key={ad.id} ad={ad} payments={paymentsFor(ad.id)} emails={emailsFor(ad.id)} onRetryEmails={retry} compact>
                 {(ad.status === 'published' || ad.status === 'superseded') && (
                   <button
                     className="btn-ghost !py-1.5 text-xs !text-rose-300"
@@ -309,7 +316,63 @@ function MediaPreview({ ad }: { ad: AdminAd }) {
   )
 }
 
-function AdCard({ ad, payments, children, compact }: { ad: AdminAd; payments: AdminPayment[]; children?: React.ReactNode; compact?: boolean }) {
+const EMAIL_LABEL: Record<string, string> = {
+  received: 'received',
+  payment_verified: 'payment ok',
+  payment_rejected: 'payment rejected',
+  published: 'live',
+  rejected: 'rejected',
+  removed: 'removed',
+  superseded: 'replaced',
+}
+
+/** Masked notification address and what was emailed (no address = submitter opted out). */
+function EmailLine({ rows, onRetry }: { rows: EmailStatusRow[]; onRetry: () => void }) {
+  if (!rows.length) return null
+  const sent = rows.filter((r) => r.kind)
+  const failed = sent.filter((r) => r.status === 'failed')
+  return (
+    <div className="text-xs text-white/60">
+      Email updates to <b className="font-mono text-white/80">{rows[0].email_masked}</b>
+      {sent.length === 0 && ' · nothing sent yet'}
+      {sent.map((r, i) => (
+        <span
+          key={i}
+          title={r.last_error ?? (r.sent_at ? `sent ${new Date(r.sent_at).toLocaleString()}` : undefined)}
+          className={`ml-1.5 inline-block rounded-full px-1.5 py-0.5 text-[0.65rem] font-bold ${
+            r.status === 'sent' ? 'bg-emerald-500/15 text-emerald-300' : r.status === 'failed' ? 'bg-rose-500/15 text-rose-300' : 'bg-white/8 text-white/55'
+          }`}
+        >
+          {EMAIL_LABEL[r.kind!] ?? r.kind} {r.status === 'sent' ? '✓' : r.status === 'failed' ? '✕' : '…'}
+        </span>
+      ))}
+      {failed.length > 0 && (
+        <>
+          <span className="ml-2 text-rose-200/80">{failed[failed.length - 1].last_error}</span>
+          <button className="ml-2 underline" onClick={onRetry}>
+            Send failed emails again
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
+function AdCard({
+  ad,
+  payments,
+  emails = [],
+  onRetryEmails,
+  children,
+  compact,
+}: {
+  ad: AdminAd
+  payments: AdminPayment[]
+  emails?: EmailStatusRow[]
+  onRetryEmails?: (adId: string) => void
+  children?: React.ReactNode
+  compact?: boolean
+}) {
   return (
     <Card className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div>{!compact || ad.media_url ? <MediaPreview ad={ad} /> : null}</div>
@@ -351,6 +414,7 @@ function AdCard({ ad, payments, children, compact }: { ad: AdminAd; payments: Ad
           </p>
         ))}
         {ad.moderation_note && <p className="text-xs text-rose-200/80">Note: {ad.moderation_note}</p>}
+        <EmailLine rows={emails} onRetry={() => onRetryEmails?.(ad.id)} />
         {children && <div className="flex flex-wrap gap-2 pt-2">{children}</div>}
       </div>
     </Card>

@@ -4,7 +4,7 @@ import { useDialogFocus } from '../../hooks/useDialogFocus'
 import type { BillboardContent } from '../../billboard/constants'
 import type { TimerSource } from '../../scene/Billboard3D'
 import { prefersReducedMotion, webglAvailable } from '../../scene/quality'
-import { LIMITS, isValidHttpUrl, normalizeUrl, validateContent, validateMedia, type FieldErrors } from '../../../supabase/functions/_shared/adRules.ts'
+import { LIMITS, isValidEmail, isValidHttpUrl, normalizeEmail, normalizeUrl, validateContent, validateMedia, type FieldErrors } from '../../../supabase/functions/_shared/adRules.ts'
 import {
   ApiError,
   createSubmission,
@@ -36,6 +36,7 @@ interface FormState {
   website: string
   contact: string
   infoSeconds: number
+  notifyEmail: string
 }
 
 function Counter({ value, max }: { value: string; max: number }) {
@@ -70,6 +71,7 @@ export default function EditorPanel({
     website: '',
     contact: '',
     infoSeconds: settings.default_info_seconds,
+    notifyEmail: '',
   })
   const [media, setMedia] = useState<ProbedMedia | null>(null)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -153,6 +155,8 @@ export default function EditorPanel({
       },
       settings.default_info_seconds,
     )
+    const notifyEmail = normalizeEmail(form.notifyEmail)
+    if (notifyEmail && !isValidEmail(notifyEmail)) errs.notify_email = 'Please enter a valid email address, or leave it empty.'
     if (!media) errs.media = 'Add an image or a video.'
     else {
       const m = validateMedia({ mime: media.mime, bytes: media.bytes, duration_s: media.duration }, settings)
@@ -192,7 +196,7 @@ export default function EditorPanel({
         width: media!.width,
         height: media!.height,
         optimized: !!media!.optimizedFrom,
-      }, token)
+      }, token, notifyEmail || null)
       const posterShare = media!.poster ? 0.08 : 0
       await uploadToSignedUrl(
         created.uploads.bucket,
@@ -372,6 +376,27 @@ export default function EditorPanel({
                     <p className="mt-1 text-xs text-white/40">How long the title, details and CTA stay on screen after each video loop or image reveal.</p>
                   </div>
                 </fieldset>
+
+                <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-3">
+                  <label className="label" htmlFor="ad-notify">Email me updates (optional)</label>
+                  <input
+                    id="ad-notify"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    className="field"
+                    placeholder="you@example.com"
+                    value={form.notifyEmail}
+                    maxLength={254}
+                    onChange={(e) => set('notifyEmail', e.target.value)}
+                    aria-invalid={!!errors.notify_email}
+                    aria-describedby="ad-notify-help"
+                  />
+                  {errors.notify_email && <p className="mt-1 text-xs text-rose-300">{errors.notify_email}</p>}
+                  <p id="ad-notify-help" className="mt-1 text-xs text-white/40">
+                    Private — never shown on the billboard. We email you your tracking link and when your payment is checked and your ad goes live. Only about this ad.
+                  </p>
+                </div>
 
                 {submitError && (
                   <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm text-rose-200" role="alert">

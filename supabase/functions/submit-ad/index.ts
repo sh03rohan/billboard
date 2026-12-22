@@ -9,7 +9,7 @@
 // after payment verification + admin approval (see admin-actions).
 import { handle, json, readJson, HttpError, randomToken, sha256Hex, clientIp, assertUuid } from '../_shared/http.ts'
 import { serviceClient, loadSettings, loadOwnedSubmission } from '../_shared/supabase.ts'
-import { validateContent, validateMedia, mediaKind, type AdContentInput, type MediaInput } from '../_shared/adRules.ts'
+import { isValidEmail, normalizeEmail, validateContent, validateMedia, mediaKind, type AdContentInput, type MediaInput } from '../_shared/adRules.ts'
 import { inspectMp4, sniffType, videoProblem } from '../_shared/mediaInspect.ts'
 import { requireHuman } from '../_shared/turnstile.ts'
 
@@ -22,6 +22,8 @@ interface CreateBody {
   content: Partial<AdContentInput>
   media: MediaInput & { optimized?: boolean }
   turnstile_token?: string
+  /** optional: email updates about this submission */
+  notify_email?: string
 }
 interface FinalizeBody {
   action: 'finalize'
@@ -45,6 +47,8 @@ async function create(req: Request, body: CreateBody) {
   await requireHuman(body.turnstile_token, clientIp(req))
 
   const { value, errors } = validateContent(body.content ?? {}, settings.default_info_seconds)
+  const notifyEmail = normalizeEmail(body.notify_email)
+  if (notifyEmail && !isValidEmail(notifyEmail)) errors.notify_email = 'Please enter a valid email address, or leave it empty.'
   if (Object.keys(errors).length) throw new HttpError(422, 'Please fix the highlighted fields.', errors)
 
   const media: MediaInput = {
@@ -102,6 +106,28 @@ async function create(req: Request, body: CreateBody) {
   if (error || !ad) {
     console.error(error)
     throw new HttpError(500, 'Could not create the submission.')
+  }
+
+  if (notifyEmail) {
+    // The private tracking link is only known now (the database keeps a hash of
+    // the token), so the "received" email is queued with it here and becomes
+    // due once the upload is finalized. Its payload is wiped once it is sent.
+    const site = (Deno.env.get('SITE_URL') ?? '').replace(/\/+$/, '')
+    const contact = await db.from('ad_contacts').insert({ advertisement_id: ad.id, email: notifyEmail })
+    const queued = contact.error
+      ? contact
+      : await db.from('email_outbox').insert({
+          advertisement_id: ad.id,
+          kind: 'received',
+          dedupe: 'received',
+          status: 'waiting',
+          payload: site ? { tracking_url: `${site}/track/${ad.id}#${token}` } : {},
+        })
+    if (queued.error) {
+      console.error(queued.error)
+      await db.from('advertisements').delete().eq('id', ad.id)
+      throw new HttpError(500, 'Could not save your email address. Please try again.')
+    }
   }
 
   const storage = db.storage.from(BUCKET)

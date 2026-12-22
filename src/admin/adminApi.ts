@@ -135,3 +135,23 @@ async function adminAction(session: Session, body: Record<string, unknown>) {
 export const publishAd = (s: Session, id: string) => adminAction(s, { action: 'publish', advertisement_id: id })
 export const removeAd = (s: Session, id: string, reason: string) => adminAction(s, { action: 'remove', advertisement_id: id, reason })
 export const emergencyReset = (s: Session, reason: string) => adminAction(s, { action: 'reset', reason })
+
+export interface EmailStatusRow {
+  advertisement_id: string
+  email_masked: string
+  kind: string | null
+  status: string | null
+  attempts: number | null
+  last_error: string | null
+  sent_at: string | null
+}
+
+/** Masked address + delivery status of the notification emails for these ads. */
+export async function emailStatus(adIds: string[]): Promise<EmailStatusRow[]> {
+  if (!adIds.length) return []
+  return (check(await sb().rpc('admin_email_status', { p_ad_ids: adIds })) as EmailStatusRow[]) ?? []
+}
+
+export async function retryEmails(adId: string): Promise<number> {
+  return check(await sb().rpc('admin_retry_emails', { p_ad_id: adId })) as number
+}
