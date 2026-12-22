@@ -21,6 +21,84 @@ const LANE_DEFS: Record<LaneKey, LaneDef> = {
 }
 const RANGE = 210
 
+// --- intersection turns ----------------------------------------------------------
+// The junction box spans STOP_NEAR..STOP_FAR on both axes (stop lines included).
+type Turn = 'straight' | 'left' | 'right'
+const laneKeyOf = (axis: 'x' | 'z', dir: 1 | -1): LaneKey =>
+  axis === 'x' ? (dir === 1 ? 'aEast' : 'aWest') : dir === 1 ? 'bSouth' : 'bNorth'
+const entryAlong = (d: LaneDef) => (d.dir === 1 ? STOP_NEAR : STOP_FAR)
+const exitAlong = (d: LaneDef) => (d.dir === 1 ? STOP_FAR : STOP_NEAR)
+const dirVec = (d: LaneDef): [number, number] => (d.axis === 'x' ? [d.dir, 0] : [0, d.dir])
+const pointOn = (d: LaneDef, offset: number, along: number): [number, number] => (d.axis === 'x' ? [along, offset] : [offset, along])
+/** Right-hand traffic: the kerb-side line is the one furthest to the driver's right. */
+function kerbLine(key: LaneKey): number {
+  const d = LANE_DEFS[key]
+  const [a, b] = LANES[key]
+  const right = (o: number) => (d.axis === 'x' ? o * d.dir : -o * d.dir)
+  return right(a) > right(b) ? a : b
+}
+const innerLine = (key: LaneKey) => (LANES[key][0] === kerbLine(key) ? LANES[key][1] : LANES[key][0])
+function turnTarget(key: LaneKey, turn: 'left' | 'right'): LaneKey {
+  const d = LANE_DEFS[key]
+  // right of +x is +z, right of +z is -x (seen from above, y up)
+  const right = d.axis === 'x' ? laneKeyOf('z', d.dir) : laneKeyOf('x', (-d.dir) as 1 | -1)
+  const rd = LANE_DEFS[right]
+  return turn === 'right' ? right : laneKeyOf(rd.axis, (-rd.dir) as 1 | -1)
+}
+
+interface TurnPath {
+  to: LaneKey
+  toOffset: number
+  pts: [number, number][]
+  cum: number[]
+  length: number
+}
+const pathCache = new Map<string, TurnPath>()
+/** Cubic Bézier from the entry point on this line to the exit point on the target line, tangent to both. */
+function turnPath(from: LaneKey, offset: number, turn: 'left' | 'right'): TurnPath {
+  const key = `${from}|${offset}|${turn}`
+  const hit = pathCache.get(key)
+  if (hit) return hit
+  const d0 = LANE_DEFS[from]
+  const to = turnTarget(from, turn)
+  const d1 = LANE_DEFS[to]
+  const toOffset = turn === 'right' ? kerbLine(to) : innerLine(to)
+  const p0 = pointOn(d0, offset, entryAlong(d0))
+  const p1 = pointOn(d1, toOffset, exitAlong(d1))
+  const corner: [number, number] = d0.axis === 'x' ? [p1[0], p0[1]] : [p0[0], p1[1]]
+  const a = Math.hypot(corner[0] - p0[0], corner[1] - p0[1]) * 0.55
+  const b = Math.hypot(p1[0] - corner[0], p1[1] - corner[1]) * 0.55
+  const [u0x, u0z] = dirVec(d0)
+  const [u1x, u1z] = dirVec(d1)
+  const c0: [number, number] = [p0[0] + u0x * a, p0[1] + u0z * a]
+  const c1: [number, number] = [p1[0] - u1x * b, p1[1] - u1z * b]
+  const pts: [number, number][] = []
+  const cum: number[] = []
+  const N = 32
+  for (let i = 0; i <= N; i++) {
+    const t = i / N
+    const m = 1 - t
+    pts.push([
+      m * m * m * p0[0] + 3 * m * m * t * c0[0] + 3 * m * t * t * c1[0] + t * t * t * p1[0],
+      m * m * m * p0[1] + 3 * m * m * t * c0[1] + 3 * m * t * t * c1[1] + t * t * t * p1[1],
+    ])
+    cum.push(i === 0 ? 0 : cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+  }
+  const p: TurnPath = { to, toOffset, pts, cum, length: cum[N] }
+  pathCache.set(key, p)
+  return p
+}
+/** Position and direction at arc length s along a turn path. */
+function samplePath(p: TurnPath, s: number): [number, number, number, number] {
+  let i = 1
+  while (i < p.cum.length - 1 && p.cum[i] < s) i++
+  const f = THREE.MathUtils.clamp((s - p.cum[i - 1]) / (p.cum[i] - p.cum[i - 1] || 1), 0, 1)
+  const [ax, az] = p.pts[i - 1]
+  const [bx, bz] = p.pts[i]
+  return [ax + (bx - ax) * f, az + (bz - az) * f, bx - ax, bz - az]
+}
+const TURN_SPEED = { left: 6.5, right: 4.8 }
+
 type Kind = keyof typeof VEHICLE_DESIGNS
 interface KindSpec {
   weight: number
@@ -40,8 +118,8 @@ const KINDS: Record<Kind, KindSpec> = {
   deliveryVan: { weight: 7, vmax: [9, 12], accel: 1.9, brake: 4, paints: ['#2f6fd8', '#e63b7a', '#2bb3b1', '#3d5a40'], accents: ['#f7d046', '#ffffff', '#ff8f6b'], beam: 3.4 },
   boxTruck: { weight: 5, vmax: [8, 10.5], accel: 1.3, brake: 3.5, paints: ['#f2a33a', '#f4f1ec', '#2f4858', '#b3122e'], accents: ['#6a4cff', '#2bb3b1', '#e63b7a'], beam: 3.6 },
   cityBus: { weight: 3, vmax: [8, 10], accel: 1.1, brake: 3.2, paints: ['#16a0a6'], accents: ['#ff4f8b'], beam: 3.8 },
-  motorcycle: { weight: 8, vmax: [11, 15], accel: 3.6, brake: 5.5, paints: ['#b3122e', '#0f0f14', '#2f6fd8', '#f2a33a', '#c9ccd4'], accents: ['#ffffff'], beam: 1.6 },
-  scooter: { weight: 6, vmax: [8, 11], accel: 2.6, brake: 5, paints: ['#2bb3b1', '#f4f1ec', '#e63b7a', '#f7d046'], accents: ['#e63b7a', '#2f6fd8'], beam: 1.4 },
+  motorcycle: { weight: 14, vmax: [11, 15], accel: 3.6, brake: 5.5, paints: ['#b3122e', '#0f0f14', '#2f6fd8', '#f2a33a', '#c9ccd4'], accents: ['#ffffff'], beam: 1.6 },
+  scooter: { weight: 11, vmax: [8, 11], accel: 2.6, brake: 5, paints: ['#2bb3b1', '#f4f1ec', '#e63b7a', '#f7d046'], accents: ['#e63b7a', '#2f6fd8'], beam: 1.4 },
 }
 const MAX_BUSES = (count: number) => (count < 14 ? 1 : 2)
 const SHIRTS = ['#d8d0c0', '#3a8fd8', '#e8506e', '#f2b33a', '#5bb89a', '#1d1d24', '#f4f1ec']
@@ -61,6 +139,15 @@ interface Vehicle {
   vmax: number
   len: number
   dist: number // distance driven, turns the wheels
+  turn: Turn | null // decided while approaching the junction
+  path: TurnPath | null // set while turning
+  s: number // distance along the turn path
+  wid: number
+  /** last world pose (x, z, heading vector), for diagnostics */
+  x: number
+  z: number
+  hx: number
+  hz: number
 }
 
 /** Deterministic mix of vehicle kinds by weight (buses capped). */
@@ -108,6 +195,14 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
         vmax,
         len: 0,
         dist: r() * 10,
+        turn: null,
+        path: null,
+        s: 0,
+        wid: 0,
+        x: 0,
+        z: 0,
+        hx: 1,
+        hz: 0,
       }
     })
 
@@ -149,6 +244,7 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
     for (const veh of vehicles) {
       const spec = KINDS[veh.kind]
       veh.len = designs.get(veh.kind)!.length
+      veh.wid = designs.get(veh.kind)!.width
       const paint = spec.paints[Math.floor(r() * spec.paints.length)]
       const accent = spec.accents[Math.floor(r() * spec.accents.length)]
       const shirt = SHIRTS[Math.floor(r() * SHIRTS.length)]
@@ -185,6 +281,12 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
     return { vehicles, meshes, wheelMeshes, designs, base, beams, beamGeo, beamMat, group }
   }, [count, physicalPaint])
 
+  // dev builds expose the simulation for automated checks (like window.__vbPresenters)
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    ;(window as unknown as { __vbTraffic?: Vehicle[] }).__vbTraffic = built.vehicles
+  }, [built])
+
   useEffect(
     () => () => {
       for (const d of built.designs.values()) {
@@ -207,26 +309,107 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
     const dt = Math.min(rawDt, 0.1)
     const t = clock.elapsedTime
     const { vehicles, meshes, wheelMeshes, beams } = built
-    vehicles.forEach((veh, i) => {
-      const def = LANE_DEFS[veh.lane]
-      const spec = KINDS[veh.kind]
-      const front = veh.pos + def.dir * (veh.len / 2)
-      let target = veh.vmax
 
-      // traffic light: stop before the line on red, and on amber if there is room to stop
-      const light = signalState(def.signal, t)
-      const toStop = (def.stop - front) * def.dir
-      if (light !== 'green' && toStop > -0.3 && toStop < 55) {
-        const canStop = toStop > (veh.v * veh.v) / (2 * spec.brake * 1.3) - 1
-        if (light === 'red' || canStop) target = Math.min(target, Math.sqrt(Math.max(0, 2 * spec.brake * (toStop - 0.6))))
+    // where every vehicle sits for car-following: straight vehicles on their own
+    // line; turning ones both on the line they are leaving (until clear of it)
+    // and, virtually, on the line they are joining
+    const occ: { lane: LaneKey; offset: number; pos: number; len: number; who: Vehicle }[] = []
+    for (const o of vehicles) {
+      if (!o.path) {
+        occ.push({ lane: o.lane, offset: o.offset, pos: o.pos, len: o.len, who: o })
+        continue
+      }
+      const dFrom = LANE_DEFS[o.lane]
+      const dTo = LANE_DEFS[o.path.to]
+      if (o.s < o.len) occ.push({ lane: o.lane, offset: o.offset, pos: entryAlong(dFrom) + dFrom.dir * o.s, len: o.len, who: o })
+      occ.push({ lane: o.path.to, offset: o.path.toOffset, pos: exitAlong(dTo) - dTo.dir * (o.path.length - o.s), len: o.len, who: o })
+    }
+
+    // who is inside the junction box right now (to keep it clear, like real drivers do)
+    const inBox: { who: Vehicle; axis: 'x' | 'z'; turning: boolean; turn: Turn | null }[] = []
+    for (const o of vehicles) {
+      const d = LANE_DEFS[o.lane]
+      if (o.path) inBox.push({ who: o, axis: d.axis, turning: true, turn: o.turn })
+      else if (o.pos > STOP_NEAR - o.len / 2 && o.pos < STOP_FAR + o.len / 2) inBox.push({ who: o, axis: d.axis, turning: false, turn: o.turn })
+    }
+
+    vehicles.forEach((veh, i) => {
+      const spec = KINDS[veh.kind]
+      let target = veh.vmax
+      let followLane: LaneKey
+      let followOffset: number
+      let followPos: number
+
+      if (!veh.path) {
+        const def = LANE_DEFS[veh.lane]
+        const front = veh.pos + def.dir * (veh.len / 2)
+        const toEntry = (entryAlong(def) - veh.pos) * def.dir // centre to junction entry
+
+        // decide once per approach (kerb line may turn right, inner line may turn left)
+        if (toEntry > 70) veh.turn = null
+        else if (veh.turn === null && toEntry > 0) {
+          const roll = ((i * 7919 + Math.floor(t * 0.37 + i)) % 100) / 100
+          const kerb = veh.offset === kerbLine(veh.lane)
+          veh.turn = veh.kind === 'cityBus' ? 'straight' : kerb ? (roll < 0.4 ? 'right' : 'straight') : roll < 0.35 ? 'left' : 'straight'
+        }
+
+        // traffic light: stop before the line on red, and on amber if there is room to stop
+        const light = signalState(def.signal, t)
+        const toStop = (def.stop - front) * def.dir
+        if (light !== 'green' && toStop > -0.3 && toStop < 55) {
+          const canStop = toStop > (veh.v * veh.v) / (2 * spec.brake * 1.3) - 1
+          if (light === 'red' || canStop) target = Math.min(target, Math.sqrt(Math.max(0, 2 * spec.brake * (toStop - 0.6))))
+        }
+
+        // don't enter the junction while cross traffic or a turning vehicle is still in it
+        if (toStop > -0.3 && toStop < 25) {
+          const blocked = inBox.some(
+            (o) => o.who !== veh && (o.axis !== def.axis || (o.turning && o.turn === 'left' && LANE_DEFS[o.who.lane].dir !== def.dir)),
+          )
+          if (blocked) target = Math.min(target, Math.sqrt(Math.max(0, 2 * spec.brake * (toStop - 0.6))))
+        }
+
+        if (veh.turn === 'left' || veh.turn === 'right') {
+          // slow down for the corner
+          const vt = TURN_SPEED[veh.turn]
+          if (toEntry > 0) target = Math.min(target, Math.sqrt(vt * vt + 2 * spec.brake * toEntry))
+          // a left turn yields to oncoming traffic that is approaching or crossing the junction
+          if (veh.turn === 'left' && toEntry > -0.5 && toEntry < 25) {
+            const opp = laneKeyOf(def.axis, (-def.dir) as 1 | -1)
+            const od = LANE_DEFS[opp]
+            const conflict = vehicles.some((o) => {
+              if (o.path || o.lane !== opp || o.turn === 'left') return false
+              const oTo = (entryAlong(od) - o.pos) * od.dir
+              const inside = oTo <= 0 && oTo > -(STOP_FAR - STOP_NEAR) - o.len / 2
+              return inside || (oTo > 0 && oTo < 30 && o.v > 0.8)
+            })
+            if (conflict) target = Math.min(target, Math.sqrt(Math.max(0, 2 * spec.brake * (toEntry - 0.3))))
+          }
+          if (toEntry <= 0) {
+            veh.path = turnPath(veh.lane, veh.offset, veh.turn)
+            veh.s = -toEntry
+          }
+        }
+        followLane = veh.lane
+        followOffset = veh.offset
+        followPos = veh.pos
       }
 
-      // following: keep a gap to the vehicle ahead in the same lane line, measured bumper to bumper
+      if (veh.path) {
+        target = Math.min(target, TURN_SPEED[veh.turn === 'left' ? 'left' : 'right'])
+        const dTo = LANE_DEFS[veh.path.to]
+        followLane = veh.path.to
+        followOffset = veh.path.toOffset
+        followPos = exitAlong(dTo) - dTo.dir * (veh.path.length - veh.s)
+      }
+
+      // following: keep a gap to the vehicle ahead on the same line, bumper to bumper
+      const fDir = LANE_DEFS[followLane!].dir
       let gap = Infinity
       let aheadLen = 0
-      for (const o of vehicles) {
-        if (o === veh || o.lane !== veh.lane || o.offset !== veh.offset) continue
-        const d = (o.pos - veh.pos) * def.dir
+      for (const o of occ) {
+        if (o.who === veh || o.lane !== followLane! || o.offset !== followOffset!) continue
+        const d = (o.pos - followPos!) * fDir
         if (d > 0 && d < gap) {
           gap = d
           aheadLen = o.len
@@ -240,15 +423,43 @@ export function Traffic({ count, physicalPaint }: { count: number; physicalPaint
       const dv = THREE.MathUtils.clamp(target - veh.v, -spec.brake * 2 * dt, spec.accel * dt)
       const braking = dv < -0.02 || veh.v < 0.3
       veh.v = Math.max(0, veh.v + dv)
-      veh.pos += veh.v * def.dir * dt
       veh.dist += veh.v * dt
-      if (veh.pos * def.dir > RANGE) veh.pos -= def.dir * RANGE * 2
 
-      // pose
-      const heading = def.axis === 'x' ? (def.dir === 1 ? 0 : Math.PI) : def.dir === 1 ? -Math.PI / 2 : Math.PI / 2
-      s.q.setFromAxisAngle(s.up, heading)
-      if (def.axis === 'x') s.p.set(veh.pos, 0, veh.offset)
-      else s.p.set(veh.offset, 0, veh.pos)
+      // move along the line or the turn path
+      let px: number
+      let pz: number
+      let hx: number
+      let hz: number
+      if (veh.path) {
+        veh.s += veh.v * dt
+        if (veh.s >= veh.path.length) {
+          const dTo = LANE_DEFS[veh.path.to]
+          veh.lane = veh.path.to
+          veh.offset = veh.path.toOffset
+          veh.pos = exitAlong(dTo) + dTo.dir * (veh.s - veh.path.length)
+          veh.path = null
+          veh.turn = 'straight' // done with this junction until the next lap
+        }
+      } else {
+        const def = LANE_DEFS[veh.lane]
+        veh.pos += veh.v * def.dir * dt
+        if (veh.pos * def.dir > RANGE) veh.pos -= def.dir * RANGE * 2
+      }
+      if (veh.path) {
+        ;[px, pz, hx, hz] = samplePath(veh.path, veh.s)
+      } else {
+        const def = LANE_DEFS[veh.lane]
+        ;[px, pz] = pointOn(def, veh.offset, veh.pos)
+        ;[hx, hz] = dirVec(def)
+      }
+
+      // pose: local +x is forward; yaw θ maps +x to (cos θ, -sin θ) in (x, z)
+      s.q.setFromAxisAngle(s.up, Math.atan2(-hz, hx))
+      s.p.set(px, 0, pz)
+      veh.x = px
+      veh.z = pz
+      veh.hx = hx / (Math.hypot(hx, hz) || 1)
+      veh.hz = hz / (Math.hypot(hx, hz) || 1)
       s.m.compose(s.p, s.q, s.one)
       for (const { slot, mesh } of meshes.get(veh.kind)!) {
         mesh.setMatrixAt(veh.slot, s.m)
