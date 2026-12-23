@@ -10,6 +10,8 @@ import * as THREE from 'three'
 export interface LedUniforms {
   [key: string]: THREE.IUniform
   uMap: THREE.IUniform<THREE.Texture | null>
+  /** 1 while uMap is a video: three.js decodes sRGB for images only, custom shaders must do it for video */
+  uMapIsVideo: THREE.IUniform<number>
   uHasMedia: THREE.IUniform<number>
   uMapXform: THREE.IUniform<THREE.Vector4>
   uOverlay: THREE.IUniform<THREE.Texture | null>
@@ -26,6 +28,7 @@ export interface LedUniforms {
 export function createLedUniforms(): LedUniforms {
   return {
     uMap: { value: null },
+    uMapIsVideo: { value: 0 },
     uHasMedia: { value: 0 },
     uMapXform: { value: new THREE.Vector4(1, 1, 0, 0) },
     uOverlay: { value: null },
@@ -56,6 +59,7 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform sampler2D uMap;
   uniform float uHasMedia;
+  uniform float uMapIsVideo;
   uniform vec4 uMapXform;
   uniform sampler2D uOverlay;
   uniform float uDim;
@@ -91,6 +95,9 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec2 muv = vUv * uMapXform.xy + uMapXform.zw;
     vec3 media = texture2D(uMap, muv).rgb;
+    // without this, videos looked washed out (gamma applied twice)
+    vec3 lin = mix(media / 12.92, pow((media + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), media));
+    media = mix(media, lin, uMapIsVideo);
     vec3 base = mix(housePattern(vUv), media, uHasMedia);
 
     // cinematic darkening behind the typography

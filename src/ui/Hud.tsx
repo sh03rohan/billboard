@@ -12,6 +12,7 @@ export function Hud({
   onOpenSubmissions,
   hidden,
   webgl,
+  cityControls = false,
 }: {
   status: LiveStatus
   connected: boolean
@@ -21,6 +22,8 @@ export function Hud({
   onOpenSubmissions: () => void
   hidden: boolean
   webgl: boolean
+  /** the Dhaka city shows its own buttons bottom-left: keep the touch hint above them */
+  cityControls?: boolean
 }) {
   const [touch] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches)
   const [hintTimedOut, setHintTimedOut] = useState(false)
@@ -98,7 +101,7 @@ export function Hud({
       {webgl && touch && (
         <p
           className={`glass absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold text-white/80 transition-opacity duration-700 ${showHint && !hintTimedOut ? 'opacity-100' : 'opacity-0'}`}
-          style={{ bottom: 'calc(max(1rem, env(safe-area-inset-bottom)) + 4.25rem)' }}
+          style={{ bottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${cityControls ? 10.75 : 4.25}rem)` }}
           aria-hidden={!showHint || hintTimedOut}
         >
           Drag to look around · Pinch to zoom

@@ -3,6 +3,7 @@ import { usePresenter } from './hooks/usePresenter'
 import { adToContent, houseContent } from './billboard/content'
 import type { TimerSource } from './scene/Billboard3D'
 import { detectTier, prefersReducedMotion, qualitySettings, webglAvailable } from './scene/quality'
+import { forcedDhaka, rememberClassic, wantsDhaka } from './dhaka/support'
 import { useLiveBillboard } from './hooks/useLiveBillboard'
 import { fetchPublicSettings, loadStoredSubmissions } from './lib/api'
 import { DEFAULT_SETTINGS, type PublicSettings } from './lib/types'
@@ -19,6 +20,7 @@ import { lazyRetry } from './lib/lazyRetry'
 import { LoadBoundary, LoadFailed } from './ui/LoadBoundary'
 
 const CityScene = lazyRetry(() => import('./scene/CityScene').then((m) => ({ default: m.CityScene })))
+const DhakaScene = lazyRetry(() => import('./dhaka/DhakaScene').then((m) => ({ default: m.DhakaScene })))
 const EditorPanel = lazyRetry(() => import('./ui/editor/EditorPanel'))
 const SubmissionsPanel = lazyRetry(() => import('./ui/SubmissionsPanel'))
 
@@ -27,6 +29,8 @@ export function ViceboardApp() {
   const quality = useMemo(() => qualitySettings(detectTier()), [])
   const hasWebGL = useMemo(webglAvailable, [])
   const presenter = usePresenter(reducedMotion)
+  // the realistic Dhaka street, or the lighter classic city where that can't run
+  const [dhaka, setDhaka] = useState(() => hasWebGL && wantsDhaka(quality.tier))
 
   const { live, status, connected } = useLiveBillboard()
   const [settings, setSettings] = useState<PublicSettings>(DEFAULT_SETTINGS)
@@ -89,17 +93,38 @@ export function ViceboardApp() {
           }
         >
         <Suspense fallback={null}>
-          <CityScene
-            presenter={presenter}
-            timer={timer}
-            quality={quality}
-            reducedMotion={reducedMotion}
-            paused={editorOpen}
-            resetSignal={resetSignal}
-            onScreenClick={onScreenClick}
-            onInteract={() => setInteracted(true)}
-            onReady={() => setTimeout(() => setSceneReady(true), 350)}
-          />
+          {dhaka ? (
+            <DhakaScene
+              presenter={presenter}
+              timer={timer}
+              quality={quality}
+              reducedMotion={reducedMotion}
+              paused={editorOpen}
+              resetSignal={resetSignal}
+              onScreenClick={onScreenClick}
+              onInteract={() => setInteracted(true)}
+              onReady={() => setTimeout(() => setSceneReady(true), 350)}
+              onFallback={(why) => {
+                if (why === 'slow') {
+                  if (forcedDhaka()) return
+                  rememberClassic()
+                }
+                setDhaka(false)
+              }}
+            />
+          ) : (
+            <CityScene
+              presenter={presenter}
+              timer={timer}
+              quality={quality}
+              reducedMotion={reducedMotion}
+              paused={editorOpen}
+              resetSignal={resetSignal}
+              onScreenClick={onScreenClick}
+              onInteract={() => setInteracted(true)}
+              onReady={() => setTimeout(() => setSceneReady(true), 350)}
+            />
+          )}
         </Suspense>
         </LoadBoundary>
       ) : (
@@ -120,6 +145,7 @@ export function ViceboardApp() {
         onOpenSubmissions={() => setSubmissionsOpen(true)}
         hidden={modalOpen}
         webgl={hasWebGL}
+        cityControls={dhaka}
       />
 
       {visitChip && ad?.website_url && (

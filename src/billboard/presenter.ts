@@ -398,6 +398,7 @@ export class BillboardPresenter {
   }
 
   private showMedia(texture: THREE.Texture, aspect: number) {
+    this.uniforms.uMapIsVideo.value = texture instanceof THREE.VideoTexture ? 1 : 0
     this.uniforms.uMap.value = texture
     this.uniforms.uHasMedia.value = 1
     this.mediaAspect = aspect
