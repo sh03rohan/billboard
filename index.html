@@ -3,15 +3,40 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // The site moved from viceboard.vercel.app. Browsers keep "My submissions" per address, so the old
+      // address hands that list over (after the #, which is never sent to a server) and the new one stores it.
+      ;(function () {
+        var KEY = 'viceboard.submissions', OLD = 'viceboard.vercel.app', NEW = 'kisumisu.vercel.app', MARK = '~moved='
+        var l = location, at = l.hash.indexOf(MARK)
+        try {
+          if (l.hostname === OLD) {
+            var list = null
+            try { list = localStorage.getItem(KEY) } catch (e) {}
+            l.replace('https://' + NEW + l.pathname + l.search + l.hash + (list && list !== '[]' ? (l.hash ? '' : '#') + MARK + encodeURIComponent(list) : ''))
+          } else if (at >= 0) {
+            var raw = l.hash.slice(at + MARK.length), rest = l.hash.slice(0, at)
+            history.replaceState(history.state, '', l.pathname + l.search + (rest === '#' ? '' : rest))
+            if (document.referrer.indexOf('https://' + OLD + '/') !== 0) return // only from our own old address
+            var mine = JSON.parse(localStorage.getItem(KEY) || '[]'), seen = {}
+            mine.forEach(function (x) { seen[x.id] = 1 })
+            JSON.parse(decodeURIComponent(raw)).forEach(function (x) {
+              if (x && /^[0-9a-f-]{36}$/.test(x.id) && typeof x.token === 'string' && typeof x.title === 'string' && !seen[x.id]) mine.push(x)
+            })
+            localStorage.setItem(KEY, JSON.stringify(mine.slice(0, 10)))
+          }
+        } catch (e) { console.warn('move', e) }
+      })()
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0612" />
     <meta name="description" content="KisuMisu — a public 3D digital billboard in a living city. Your Moment. Your Billboard." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="KisuMisu" />
-    <meta property="og:url" content="https://viceboard.vercel.app/" />
+    <meta property="og:url" content="https://kisumisu.vercel.app/" />
     <meta property="og:title" content="KisuMisu — Your Moment. Your Billboard." />
     <meta property="og:description" content="A giant 3D LED billboard on a living Dhaka street. See what is on it now, or put your own ad up." />
-    <meta property="og:image" content="https://viceboard.vercel.app/share.jpg" />
+    <meta property="og:image" content="https://kisumisu.vercel.app/share.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A curved LED billboard on a Dhaka street corner" />

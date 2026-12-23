@@ -48,7 +48,7 @@ async function send(e: Claimed, key: string): Promise<Outcome> {
     kind: e.kind,
     reference: e.reference_code,
     title: e.title,
-    siteUrl: site || 'https://viceboard.vercel.app',
+    siteUrl: site || 'https://kisumisu.vercel.app',
     trackingUrl: e.payload?.tracking_url ?? null,
     note: e.payload?.note ?? null,
     transactionId: e.payload?.transaction_id ?? null,

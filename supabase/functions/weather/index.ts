@@ -13,7 +13,7 @@ import { summarize } from '../_shared/weatherMap.ts'
 
 const URL_DHAKA = 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=23.81&lon=90.41'
 // MET requires an identifying User-Agent with a way to reach the owner
-const USER_AGENT = Deno.env.get('WEATHER_USER_AGENT') ?? 'viceboard/1.0 (+https://viceboard.vercel.app)'
+const USER_AGENT = Deno.env.get('WEATHER_USER_AGENT') ?? 'viceboard/1.0 (+https://kisumisu.vercel.app)'
 
 function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false
