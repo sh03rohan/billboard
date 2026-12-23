@@ -3,9 +3,23 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import './index.css'
 import './lib/fonts'
+import { inject } from '@vercel/analytics'
 import { ViceboardApp } from './ViceboardApp'
 import { lazyRetry } from './lib/lazyRetry'
 import { LoadBoundary, LoadFailed } from './ui/LoadBoundary'
+
+// Visitor counts (Vercel Web Analytics, no cookies). The owner's admin visits are
+// left out, and private tracking ids and query strings never leave the browser.
+if (import.meta.env.PROD) {
+  inject({
+    beforeSend: (event) => {
+      const url = new URL(event.url)
+      if (url.pathname.startsWith('/admin')) return null
+      if (url.pathname.startsWith('/track/')) url.pathname = '/track/id'
+      return { ...event, url: url.origin + url.pathname }
+    },
+  })
+}
 
 const AdminApp = lazyRetry(() => import('./admin/AdminApp'))
 const TrackPage = lazyRetry(() => import('./ui/track/TrackPage'))
