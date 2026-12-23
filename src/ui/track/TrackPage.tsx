@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, fetchSubmissionStatus, finalizeSubmission, loadStoredSubmissions, storeSubmission, type PaymentInstructions } from '../../lib/api'
 import { BACKEND_CONFIGURED } from '../../lib/env'
 import { readTrackingToken } from '../../lib/tracking'
@@ -7,9 +7,7 @@ import type { SubmissionStatus } from '../../lib/types'
 import { PaymentStep } from '../editor/PaymentStep'
 import { STATUS_LABELS } from '../statusLabels'
 import { CATEGORY_LABELS, FIELD_LABELS, type ScreenCategory } from '../../../supabase/functions/_shared/contentRules.ts'
-import { ShareTracking } from './ShareTracking'
-
-const SharePanel = lazy(() => import('../share/SharePanel'))
+import { ownAd, ShareTracking } from './ShareTracking'
 
 const EXPLAIN: Record<string, string> = {
   awaiting_media: 'The upload was not finished. Please create the ad again from the billboard.',
@@ -30,7 +28,9 @@ export default function TrackPage() {
   const [status, setStatus] = useState<SubmissionStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [payment, setPayment] = useState<PaymentInstructions | null>(null)
-  const [sharing, setSharing] = useState(false)
+  const navigate = useNavigate()
+  // videos are filmed in the 3D city, so sharing an ad happens on the main page
+  const shareAd = status?.ad ? () => void navigate('/', { state: { share: ownAd(status) } }) : undefined
   const [saved, setSaved] = useState(() => loadStoredSubmissions().some((s) => s.id === id))
 
   useEffect(() => {
@@ -113,12 +113,8 @@ export default function TrackPage() {
                 {status.payment.status === 'rejected' ? ' — please pay again or send the correct Transaction ID.' : ''}
               </p>
             )}
-            {status.status === 'published' && (
-              <>
-                <Link to="/" className="btn-primary w-full">See it on the billboard</Link>
-                <button type="button" className="btn-ghost w-full" onClick={() => setSharing(true)}>Share it with everyone</button>
-              </>
-            )}
+            {status.status === 'published' && <Link to="/" className="btn-primary w-full">See it on the billboard</Link>}
+            {shareAd && <button type="button" className={status.status === 'published' ? 'btn-ghost w-full' : 'btn-primary w-full'} onClick={shareAd}>Get a video of your ad to share</button>}
           </div>
         )}
 
@@ -142,7 +138,7 @@ export default function TrackPage() {
                 Save to “My submissions” on this device
               </button>
             )}
-            <ShareTracking id={id} token={token} reference={status.reference_code} title={status.title} status={status.status} />
+            <ShareTracking id={id} token={token} reference={status.reference_code} status={status} onShare={shareAd} />
           </div>
         )}
 
@@ -150,11 +146,6 @@ export default function TrackPage() {
           <Link to="/" className="underline hover:text-white/70">Back to the billboard</Link>
         </p>
       </div>
-      {sharing && status && (
-        <Suspense fallback={null}>
-          <SharePanel title={status.title} onClose={() => setSharing(false)} />
-        </Suspense>
-      )}
     </main>
   )
 }

@@ -20,7 +20,7 @@ interface LoadedMedia {
 /** Fraction of the video after which the information reveal begins. */
 export const REVEAL_AT = 0.87
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+export function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
     img.crossOrigin = 'anonymous'
@@ -31,7 +31,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   })
 }
 
-function imageTexture(img: HTMLImageElement): THREE.Texture {
+export function imageTexture(img: HTMLImageElement): THREE.Texture {
   const t = new THREE.Texture(img)
   t.colorSpace = THREE.SRGBColorSpace
   t.minFilter = THREE.LinearMipmapLinearFilter
@@ -54,14 +54,14 @@ export class BillboardPresenter {
   readonly overlayTexture: THREE.CanvasTexture
   readonly reducedMotion: boolean
 
-  private content: BillboardContent | null = null
+  protected content: BillboardContent | null = null
   private media: LoadedMedia | null = null
   private phase: Phase = 'empty'
-  private anim: OverlayAnim = emptyAnim()
-  private fieldProxies = [{ v: 0 }, { v: 0 }, { v: 0 }, { v: 0 }]
+  protected anim: OverlayAnim = emptyAnim()
+  protected fieldProxies = [{ v: 0 }, { v: 0 }, { v: 0 }, { v: 0 }]
   private timeline: gsap.core.Timeline | null = null
   private switchTween: gsap.core.Tween | null = null
-  private dirty = true
+  protected dirty = true
   private loadToken = 0
   private startedAt = 0
   private clock = 0
@@ -397,7 +397,7 @@ export class BillboardPresenter {
     this.startStillCycle(2)
   }
 
-  private showMedia(texture: THREE.Texture, aspect: number) {
+  protected showMedia(texture: THREE.Texture, aspect: number) {
     this.uniforms.uMapIsVideo.value = texture instanceof THREE.VideoTexture ? 1 : 0
     this.uniforms.uMap.value = texture
     this.uniforms.uHasMedia.value = 1
@@ -412,7 +412,7 @@ export class BillboardPresenter {
    * the horizontal centre and biases vertical crops slightly upward, where
    * faces and headlines usually are), with optional Ken Burns zoom/pan.
    */
-  private updateTransform(zoom: number, panX: number, panY: number) {
+  protected updateTransform(zoom: number, panX: number, panY: number) {
     const ma = this.mediaAspect
     let sx = 1
     let sy = 1
@@ -452,7 +452,7 @@ export class BillboardPresenter {
   }
 
   /** Builds the information-reveal sequence onto a timeline. */
-  private buildReveal(tl: gsap.core.Timeline, dimTo: number) {
+  protected buildReveal(tl: gsap.core.Timeline, dimTo: number) {
     const rm = this.reducedMotion
     const k = rm ? 0.5 : 1
     const n = this.content?.custom_fields.length ?? 0
@@ -470,7 +470,7 @@ export class BillboardPresenter {
     return tl
   }
 
-  private buildOutro(tl: gsap.core.Timeline, at: number | string) {
+  protected buildOutro(tl: gsap.core.Timeline, at: number | string) {
     const k = this.reducedMotion ? 0.6 : 1
     tl.to(
       this.anim,
@@ -483,7 +483,7 @@ export class BillboardPresenter {
     return tl
   }
 
-  private syncFields = () => {
+  protected syncFields = () => {
     this.fieldProxies.forEach((p, i) => (this.anim.fields[i] = p.v))
     this.dirty = true
   }

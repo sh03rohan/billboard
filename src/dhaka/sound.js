@@ -10,6 +10,7 @@ export function createSound(hi) {
   const put = (p, x, y, z) => { if (p.positionX) { const t = ctx.currentTime; if (!p._set) { p._set = 1; p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z } else { p.positionX.setTargetAtTime(x, t, 0.03); p.positionY.setTargetAtTime(y, t, 0.03); p.positionZ.setTargetAtTime(z, t, 0.03) } } else p.setPosition(x, y, z) }
   const loop = (k, dest, rate = 1) => { const [o, d] = map[k], s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = o; s.loopEnd = o + d; s.playbackRate.value = rate; s.connect(dest); s.start(0, o + Math.random() * d); return s }
   const S = {
+    hush: false, // while a share video is being made
     log: [], spectrum() { const f = new Float32Array(1024); S.an.getFloatFrequencyData(f); let lo = 0, hi_ = 0; f.forEach((d, i) => { const p = 10 ** (d / 10), q = (i * ctx.sampleRate) / 2048; if (q < 300) lo += p; else if (q < 8000) hi_ += p }); return +(hi_ / (lo + hi_)).toFixed(2) }, level() { const a = new Float32Array(2048); S.an.getFloatTimeDomainData(a); let m = 0, q = 0; for (const v of a) { m = Math.max(m, Math.abs(v)); q += v * v } return [+Math.sqrt(q / 2048).toFixed(3), +m.toFixed(3), ctx.state] }, get on() { return on }, get active() { return pool.length },
     // fetched and decoded ahead of time, so the tap itself can start the sound at once
     preload() { return (raw ??= (async () => { const [a, m] = await Promise.all([fetch(cityFile('sfx.mp3')).then((r) => { if (!r.ok) throw new Error('sfx ' + r.status); return r.arrayBuffer() }), fetch(cityFile('sfx.json')).then((r) => r.json())]); map = m; buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(a) })().catch((e) => { raw = null; throw e })) },
@@ -40,7 +41,7 @@ export function createSound(hi) {
     hidden(h) { if (ctx && on) h ? (ctx.suspend(), tag.pause()) : S.unlock() },
     // one-shot at a place; `follow` keeps it attached to a moving source
     play(k, x, y, z, gain = 1, rate = 1, follow = null, ref = 7) {
-      if (!on || !beds.L_rain) return; const [o, d] = map[k], s = ctx.createBufferSource(), g = ctx.createGain(), p = panner(x, y, z, ref); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g); g.connect(p); p.connect(master); s.start(0, o, d)
+      if (!on || S.hush || !beds.L_rain) return; const [o, d] = map[k], s = ctx.createBufferSource(), g = ctx.createGain(), p = panner(x, y, z, ref); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g); g.connect(p); p.connect(master); s.start(0, o, d)
       S.log.push([k, +ctx.currentTime.toFixed(2)]); if (S.log.length > 400) S.log.shift(); if (follow) { const id = setInterval(() => put(p, follow.x, 1.2, follow.z), 60); s.onended = () => { clearInterval(id); p.disconnect() } } else s.onended = () => p.disconnect()
     },
     horn(v) { const k = pick(HORN[v.kind]), bell = v.kind === 'rick'; S.play(k, v.x, bell ? 1 : 1.2, v.z, bell ? 0.8 : v.kind === 'bus' || v.kind === 'dd' || v.kind === 'truck' ? 0.62 : 0.5, v.pitch, v, bell ? 6 : 8) },

@@ -80,6 +80,8 @@ export interface SubmissionStatus {
   moderation_note: string | null
   created_at: string
   published_at: string | null
+  /** the owner's ad as shown on the billboard, while its files still exist */
+  ad?: BillboardAd | null
   payment: null | {
     status: 'pending' | 'verified' | 'rejected' | 'failed'
     provider: 'bkash_manual' | 'bkash_api'

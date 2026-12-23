@@ -1,9 +1,14 @@
 import { Suspense, useState } from 'react'
 import { lazyRetry } from '../../lib/lazyRetry'
 import type { SubmissionStatus } from '../../lib/types'
+import { adToContent } from '../../billboard/content'
+import type { ShareSubject } from '../share/SharePanel'
 import { LoadBoundary, LoadFailed } from '../LoadBoundary'
 import { trackingUrl, whatsappShareUrl } from '../../lib/tracking'
 import { CopyIcon, ExternalIcon, ShareIcon } from '../icons'
+
+/** The submitter's own ad, for a video or picture of it on the billboard. */
+export const ownAd = (s: SubmissionStatus): ShareSubject => ({ ad: s.ad ? adToContent(s.ad) : null, own: true, wasLive: s.status === 'superseded' })
 
 const SharePanel = lazyRetry(() => import('../share/SharePanel'))
 
@@ -11,8 +16,9 @@ const SharePanel = lazyRetry(() => import('../share/SharePanel'))
  * The private tracking link (copy, or send to yourself), plus public sharing.
  * "Share" always sends the billboard's public address, never the private link.
  */
-export function ShareTracking({ id, token, reference, title = null, status, compact = false }: { id: string; token: string; reference: string; title?: string | null; status?: SubmissionStatus['status']; compact?: boolean }) {
+export function ShareTracking({ id, token, reference, status, onShare, compact = false }: { id: string; token: string; reference: string; status?: SubmissionStatus | null; /** takes over, e.g. to share from the 3D city page */ onShare?: () => void; compact?: boolean }) {
   const [copied, setCopied] = useState(false)
+  const subject = status?.ad ? ownAd(status) : { ad: null }
   const [sharing, setSharing] = useState(false)
   const link = trackingUrl(id, token)
   const copy = async () => {
@@ -50,14 +56,14 @@ export function ShareTracking({ id, token, reference, title = null, status, comp
         <a className="btn-ghost !px-3 !py-1.5 text-xs" href={whatsappShareUrl(link, reference)} target="_blank" rel="noopener noreferrer">
           <ExternalIcon width={13} height={13} /> Send to my WhatsApp
         </a>
-        <button type="button" className="btn-primary !px-4 !py-1.5 text-xs" onClick={() => setSharing(true)}>
+        <button type="button" className="btn-primary !px-4 !py-1.5 text-xs" onClick={() => (onShare ? onShare() : setSharing(true))}>
           <ShareIcon width={13} height={13} /> Share
         </button>
       </div>
       {sharing && (
         <LoadBoundary fallback={<LoadFailed what="The share options" />}>
           <Suspense fallback={null}>
-            <SharePanel title={status === 'published' || status === 'superseded' ? title : null} wasLive={status === 'superseded'} onClose={() => setSharing(false)} />
+            <SharePanel {...subject} onClose={() => setSharing(false)} />
           </Suspense>
         </LoadBoundary>
       )}

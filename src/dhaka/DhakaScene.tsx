@@ -22,12 +22,12 @@ export interface DhakaSceneProps {
   onReady?: () => void
   /** the device can't run it: show the classic city */
   onFallback: () => void
-  /** filled while the city is mounted: takes a picture of it for sharing */
-  snapshot?: React.RefObject<CityApi['snapshot'] | null>
+  /** filled while the city is mounted: pictures and videos for sharing */
+  camera?: { current: Pick<CityApi, 'snapshot' | 'film'> | null }
 }
 
 /** Mounts the realistic Dhaka street and its two small controls (view, sound). */
-export function DhakaScene({ presenter, timer, quality, reducedMotion, paused, resetSignal, snapshot, ...cb }: DhakaSceneProps) {
+export function DhakaScene({ presenter, timer, quality, reducedMotion, paused, resetSignal, camera, ...cb }: DhakaSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const city = useRef<CityApi | null>(null)
   const cbs = useRef(cb)
@@ -60,14 +60,14 @@ export function DhakaScene({ presenter, timer, quality, reducedMotion, paused, r
       return
     }
     city.current = api
-    if (snapshot) snapshot.current = api.snapshot
+    if (camera) camera.current = api
     if (import.meta.env.DEV) (window as unknown as { __city?: CityApi }).__city = api
     return () => {
       city.current = null
-      if (snapshot) snapshot.current = null
+      if (camera) camera.current = null
       api.dispose()
     }
-  }, [presenter, timer, quality.tier, reducedMotion, snapshot])
+  }, [presenter, timer, quality.tier, reducedMotion, camera])
 
   useEffect(() => city.current?.setPaused(paused), [paused])
 

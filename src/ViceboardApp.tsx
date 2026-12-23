@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePresenter } from './hooks/usePresenter'
 import { adToContent, houseContent } from './billboard/content'
@@ -10,7 +11,8 @@ import { DEFAULT_SETTINGS, type PublicSettings } from './lib/types'
 import { BACKEND_CONFIGURED } from './lib/env'
 import { Hud } from './ui/Hud'
 import { MainActions } from './ui/EditButton'
-import { citySnapshot } from './ui/share/sharePicture'
+import type { ShareSubject } from './ui/share/SharePanel'
+import { cityCamera } from './ui/share/sharePicture'
 import { SceneLoader } from './ui/SceneLoader'
 import { getDayLook } from './scene/dayCycle'
 import { PaymentReturnBanner } from './ui/PaymentReturnBanner'
@@ -67,7 +69,7 @@ export function ViceboardApp() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [resumeId, setResumeId] = useState<string | null>(null)
   const [submissionsOpen, setSubmissionsOpen] = useState(false)
-  const [shareOpen, setShareOpen] = useState(false)
+  const [share, setShare] = useState<ShareSubject | null>(null)
   const [resetSignal, setResetSignal] = useState(0)
   const [interacted, setInteracted] = useState(false)
   const [sceneReady, setSceneReady] = useState(!hasWebGL)
@@ -80,7 +82,17 @@ export function ViceboardApp() {
     setEditorOpen(true)
   }, [])
 
-  const closeShare = useCallback(() => setShareOpen(false), [])
+  const closeShare = useCallback(() => setShare(null), [])
+
+  // arriving from the tracking page with an ad to share: wait until the city is there
+  const { state: arrival } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    const subject = (arrival as { share?: ShareSubject } | null)?.share
+    if (!subject || !sceneReady) return
+    setShare(subject)
+    void navigate('.', { replace: true, state: null })
+  }, [arrival, sceneReady, navigate])
 
   const onScreenClick = useCallback(() => {
     if (ad?.website_url) setVisitChip(true)
@@ -93,7 +105,7 @@ export function ViceboardApp() {
     return () => clearTimeout(t)
   }, [visitChip])
 
-  const modalOpen = editorOpen || submissionsOpen || shareOpen
+  const modalOpen = editorOpen || submissionsOpen || !!share
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-ink-950">
@@ -114,13 +126,13 @@ export function ViceboardApp() {
               timer={timer}
               quality={quality}
               reducedMotion={reducedMotion}
-              paused={editorOpen}
+              paused={editorOpen || !!share}
               resetSignal={resetSignal}
               onScreenClick={onScreenClick}
               onInteract={() => setInteracted(true)}
               onReady={() => setTimeout(() => setSceneReady(true), 350)}
               onFallback={() => setDhaka(false)}
-              snapshot={citySnapshot}
+              camera={cityCamera}
             />
           ) : (
             <CityScene
@@ -128,7 +140,7 @@ export function ViceboardApp() {
               timer={timer}
               quality={quality}
               reducedMotion={reducedMotion}
-              paused={editorOpen}
+              paused={editorOpen || !!share}
               resetSignal={resetSignal}
               onScreenClick={onScreenClick}
               onInteract={() => setInteracted(true)}
@@ -178,7 +190,7 @@ export function ViceboardApp() {
         </div>
       )}
 
-      <MainActions onShare={() => setShareOpen(true)} onEdit={openEditor} free={settings.payments_enabled === false} />
+      <MainActions onShare={() => setShare({ ad: presenter?.currentContent ?? null })} onEdit={openEditor} free={settings.payments_enabled === false} />
 
       <PaymentReturnBanner
         onTrack={() => {
@@ -202,7 +214,7 @@ export function ViceboardApp() {
             onSubmitted={() => setHasSubmissions(true)}
           />
         )}
-        {shareOpen && <SharePanel title={ad?.title ?? null} onClose={closeShare} />}
+        {share && <SharePanel {...share} onClose={closeShare} />}
         {submissionsOpen && (
           <SubmissionsPanel
             onClose={() => {

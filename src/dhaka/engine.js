@@ -122,7 +122,7 @@ export function createCity(o) {
     if (sfx.on) { camera.getWorldDirection(dirV); sfx.frame(cam, dirV, traffic.v, dt, look?.rain ?? 0, 0.3 / (1 + Math.max(0, cam.y - 2) * 0.09)) }
   }
   // ---------------------------------------------------------------- frame loop with automatic quality
-  let last = 0, frames = 0, fpsT = 0, running = false, flashAt = 6, flash = 0, low = 0, high = 0, ratio = PR, cap = PR, nextRatio = 0, turned = 0, turn = 1, slowTurn = 0, lite = 0, full = false, warm = 0
+  let filming = false, last = 0, frames = 0, fpsT = 0, running = false, flashAt = 6, flash = 0, low = 0, high = 0, ratio = PR, cap = PR, nextRatio = 0, turned = 0, turn = 1, slowTurn = 0, lite = 0, full = false, warm = 0
   let tuning = true
   function tune(f, turning) { // twice a second, with the frame rate and whether the camera was moving
     if (!tuning) return; if (warm < 4) { warm++; return }
@@ -156,12 +156,12 @@ export function createCity(o) {
     if (fl > 0) dirty = true; rain.step(dt, camera.position); draw()
     frames++; if (rest === 0) turned++; if (now - fpsT > 500 && frames > 1) { const f = (frames * 1000) / (now - fpsT), ok = now - fpsT < 2500 && !document.hidden; const t = turned > frames * 0.6; frames = turned = 0; fpsT = now; if (ok) tune(f, t) }
   }
-  const run = (on) => { if (dead || on === running) return; running = on; last = fpsT = performance.now(); frames = 0; warm = 0; renderer.setAnimationLoop(on ? frame : null) }
+  const run = (on) => { if (dead || filming || on === running) return; running = on; last = fpsT = performance.now(); frames = 0; warm = 0; renderer.setAnimationLoop(on ? frame : null) }
   // a tap on the LED screen (not a drag) opens the advertiser's link
   const ray = new THREE.Raycaster(), hitScreen = (ev) => { const b = cv.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((ev.clientX - b.left) / b.width) * 2 - 1, 1 - ((ev.clientY - b.top) / b.height) * 2), camera); return ray.intersectObject(screen, false).length > 0 }; let down = null
   cv.addEventListener('pointerdown', (ev) => { down = [ev.clientX, ev.clientY]; cv.style.cursor = 'grabbing' }); cv.addEventListener('pointerup', (ev) => { cv.style.cursor = 'grab'; if (down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) < 6 && hitScreen(ev)) o.onScreenClick?.(); down = null }); cv.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse' && !ev.buttons) cv.style.cursor = hitScreen(ev) ? 'pointer' : 'grab' })
   cv.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); if (!dead) o.onError?.(new Error('WebGL context lost')) })
-  const ro = new ResizeObserver(() => { if (dead || !ready || !host.clientWidth || !host.clientHeight) return; size(); if (view !== 'ride' && !fly && !moved) put(pose(view)); rest = 0; draw() })
+  const ro = new ResizeObserver(() => { if (dead || filming || !ready || !host.clientWidth || !host.clientHeight) return; size(); if (view !== 'ride' && !fly && !moved) put(pose(view)); rest = 0; draw() })
   const poke = () => sfx.poke(), vis = () => sfx.hidden(document.hidden || !running); for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, poke, { passive: true }); document.addEventListener('visibilitychange', vis)
   // ---------------------------------------------------------------- start: billboard and near street first, everything else after
   let paused = false, unsub = null
@@ -179,15 +179,33 @@ export function createCity(o) {
     await renderer.compileAsync(live, camera, dyn).catch(() => {}); if (dead) return; live.visible = true; full = true; envKey = ''; applyLook(getDayLook()); if (nrm) { const n = stack(await nrm); if (dead) return; G.uSurfN.value = n; if (!lite) { G.uBump.value = 0.9; dirty = true } } warm = 0; api.full = true; o.onFull?.()
   }
   /** One still of the billboard at any size, drawn between two frames so the visible picture never changes. */
-  function snapshot(w, h) {
-    if (!ready || dead) return null
+  function snapshot(w, h, led) {
+    if (!ready || dead || filming) return null
+    const own = screen.material; if (led) screen.material = createLedMaterial(led)
     const q = camera.quaternion.clone(), p = camera.position.clone(), f = camera.fov, k = w / h
     renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = k; put({ az: AZ, po: (k < 1 ? 94 : 93.2) * D, d: k < 1 ? 45 : 49, f: k < 0.7 ? 60 : k < 1 ? 47 : 40 }); camera.updateMatrixWorld()
     renderer.autoClear = false; renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera); renderer.render(dyn, camera)
     const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(cv, 0, 0, w, h)
+    if (led) { screen.material.dispose(); screen.material = own }
     camera.position.copy(p); camera.quaternion.copy(q); camera.fov = f; renderer.setPixelRatio(ratio); size(); dirty = true; rest = 0; draw(); return c
   }
-  const api = { sfx, snapshot, loaded: false, full: false, setPaused(p) { paused = p; if (api.loaded) run(!p); sfx.hidden(p || document.hidden) }, setView, get view() { return view },
+  /** Renders the city frame by frame for a video, at its own pace: slow devices take longer but the result is just as smooth. */
+  function film(w, h, led) {
+    if (!full || dead || filming) return null
+    const p = camera.position.clone(), q = camera.quaternion.clone(), f = camera.fov, own = screen.material, seat = ride
+    run(false); filming = true; sfx.hush = true; ride = null; screen.material = createLedMaterial(led); renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.autoClear = false; G.uFlash.value = 0; G.uExp.value = baseExp; let ms = performance.now(); const began = serverNow(), ms0 = ms
+    return {
+      frame(dt, pose) {
+        if (dead) throw new Error('the city was closed')
+        ms += dt * 1000; camera.aspect = w / h; put({ az: pose.az * D, po: pose.po * D, d: pose.d, f: pose.f }); camera.updateMatrixWorld()
+        const tm = o.timer.current; if (tp.update(tm?.updatedAt ?? null, began + ms - ms0, { connected: tm?.connected ?? false })) tTex.needsUpdate = true
+        simulate(dt, ms); rain.step(dt, camera.position); renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera); renderer.render(dyn, camera); return cv
+      },
+      get rain() { return look?.rain ?? 0 },
+      end() { if (dead || !filming) return; filming = false; sfx.hush = false; ride = seat; screen.material.dispose(); screen.material = own; camera.position.copy(p); camera.quaternion.copy(q); camera.fov = f; renderer.setPixelRatio(ratio); size(); dirty = true; rest = 0; draw(); run(!paused) },
+    }
+  }
+  const api = { sfx, film, snapshot, loaded: false, full: false, setPaused(p) { paused = p; if (api.loaded) run(!p); sfx.hidden(p || document.hidden) }, setView, get view() { return view },
     dispose() { dead = true; renderer.setAnimationLoop(null); sfx.stop(); unsub?.(); ro.disconnect(); for (const e of ['pointerup', 'touchend', 'keydown']) removeEventListener(e, poke); document.removeEventListener('visibilitychange', vis); controls.dispose(); for (const s of [scene, dyn]) s.traverse((m) => m.geometry?.dispose()); still?.dispose(); turnRT?.dispose(); cubeA.dispose(); cubeB.dispose(); shRT.dispose(); renderer.dispose(); renderer.forceContextLoss(); cv.remove() },
     debug: { dyn, draw, get dirty() { return dirty }, set dirty(v) { dirty = v }, scene, camera, controls, renderer, G, step: simulate, frame, applyLook, get traffic() { return traffic }, get ratio() { return [+ratio.toFixed(2), +turn.toFixed(2), lite] }, set turn(v) { turn = v }, tune: (f, t) => tune(f, t), tuneOff() { tuning = false } } }
   boot().catch((e) => { if (!dead) { console.error(e); if (!api.loaded) o.onError?.(e) } }); return api
