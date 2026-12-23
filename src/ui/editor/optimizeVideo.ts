@@ -6,15 +6,15 @@ import { SCREEN_ASPECT } from '../../billboard/constants'
  * (WebCodecs via Mediabunny), before anything is uploaded:
  *  - cropped to the billboard's 3.2:1 shape (same framing the billboard uses:
  *    horizontally centred, slightly biased to the upper part of the frame)
- *  - at most 1600 px wide, at most 30 fps, about 1.6 Mbit/s H.264
+ *  - at most 1280 px wide, at most 30 fps, about 1 Mbit/s H.264
  *  - audio removed (the billboard is always muted)
  *  - a single progressive MP4 with the index at the start ("fast start")
- * Typical result: a 20 MB phone video becomes 4–7 MB with no visible loss on
+ * Typical result: a 20 MB phone video becomes 2–4 MB with no visible loss on
  * the billboard, and visitors stream far less data.
  */
-export const OUTPUT_MAX_WIDTH = 1600
+export const OUTPUT_MAX_WIDTH = 1280
 export const OUTPUT_FPS = 30
-export const OUTPUT_BITRATE = 1_600_000
+export const OUTPUT_BITRATE = 1_000_000
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2)
 
@@ -25,7 +25,7 @@ export function canOptimizeVideo(): Promise<boolean> {
     support =
       typeof window === 'undefined' || typeof (window as Window & { VideoEncoder?: unknown }).VideoEncoder === 'undefined'
         ? Promise.resolve(false)
-        : canEncodeVideo('avc', { width: OUTPUT_MAX_WIDTH, height: 496, bitrate: OUTPUT_BITRATE }).catch(() => false)
+        : canEncodeVideo('avc', { width: OUTPUT_MAX_WIDTH, height: 400, bitrate: OUTPUT_BITRATE }).catch(() => false)
   }
   return support
 }
