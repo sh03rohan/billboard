@@ -9,7 +9,7 @@ import { fetchPublicSettings, loadStoredSubmissions } from './lib/api'
 import { DEFAULT_SETTINGS, type PublicSettings } from './lib/types'
 import { BACKEND_CONFIGURED } from './lib/env'
 import { Hud } from './ui/Hud'
-import { EditButton } from './ui/EditButton'
+import { MainActions } from './ui/EditButton'
 import { citySnapshot } from './ui/share/sharePicture'
 import { SceneLoader } from './ui/SceneLoader'
 import { getDayLook } from './scene/dayCycle'
@@ -151,7 +151,6 @@ export function ViceboardApp() {
         connected={connected}
         showHint={!interacted && sceneReady && hasWebGL}
         onRecenter={() => setResetSignal((n) => n + 1)}
-        onShare={() => setShareOpen(true)}
         hasSubmissions={hasSubmissions}
         onOpenSubmissions={() => setSubmissionsOpen(true)}
         hidden={modalOpen}
@@ -179,7 +178,7 @@ export function ViceboardApp() {
         </div>
       )}
 
-      <EditButton onClick={openEditor} free={settings.payments_enabled === false} />
+      <MainActions onShare={() => setShareOpen(true)} onEdit={openEditor} free={settings.payments_enabled === false} />
 
       <PaymentReturnBanner
         onTrack={() => {

@@ -50,7 +50,7 @@ export function ShareTracking({ id, token, reference, title = null, status, comp
         <a className="btn-ghost !px-3 !py-1.5 text-xs" href={whatsappShareUrl(link, reference)} target="_blank" rel="noopener noreferrer">
           <ExternalIcon width={13} height={13} /> Send to my WhatsApp
         </a>
-        <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setSharing(true)}>
+        <button type="button" className="btn-primary !px-4 !py-1.5 text-xs" onClick={() => setSharing(true)}>
           <ShareIcon width={13} height={13} /> Share
         </button>
       </div>

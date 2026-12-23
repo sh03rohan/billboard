@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { LiveStatus } from '../hooks/useLiveBillboard'
-import { ListIcon, RecenterIcon, ShareIcon } from './icons'
+import { ListIcon, RecenterIcon } from './icons'
 import { CityClock } from './CityClock'
 
 export function Hud({
@@ -8,7 +8,6 @@ export function Hud({
   connected,
   showHint,
   onRecenter,
-  onShare,
   hasSubmissions,
   onOpenSubmissions,
   hidden,
@@ -19,7 +18,6 @@ export function Hud({
   connected: boolean
   showHint: boolean
   onRecenter: () => void
-  onShare: () => void
   hasSubmissions: boolean
   onOpenSubmissions: () => void
   hidden: boolean
@@ -89,12 +87,9 @@ export function Hud({
           {webgl && <button onClick={onRecenter} className="glass grid h-11 w-11 place-items-center rounded-full text-white/80 hover:text-white" aria-label="Recenter view on the billboard" title="Recenter view">
             <RecenterIcon />
           </button>}
-          <button onClick={onShare} className="glass grid h-11 w-11 place-items-center rounded-full text-white/80 hover:text-white" aria-label="Share the billboard" title="Share">
-            <ShareIcon />
-          </button>
           {webgl && !touch && (
             <p
-              className={`hidden text-xs font-semibold text-white/60 transition-opacity duration-700 sm:block ${showHint ? 'opacity-100' : 'opacity-0'}`}
+              className={`hidden text-xs font-semibold text-white/60 transition-opacity duration-700 lg:block ${showHint ? 'opacity-100' : 'opacity-0'}`}
             >
               Drag to look around · Scroll to zoom · Weather: MET Norway
             </p>
