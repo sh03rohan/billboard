@@ -45,12 +45,12 @@ function copy(d: EmailData): Copy {
           subject: `Submission received ${d.reference} · বিজ্ঞাপন জমা হয়েছে`,
           bn: [
             `আপনার বিজ্ঞাপন ${t} জমা হয়েছে। রেফারেন্স কোড: ${d.reference}`,
-            'এখন VICEBOARD-এ বিজ্ঞাপন দেওয়া ফ্রি — কোনো পেমেন্ট লাগবে না। নিচের প্রাইভেট লিংকে আপনার বিজ্ঞাপনের অবস্থা দেখতে পাবেন।',
+            'এখন KisuMisu-এ বিজ্ঞাপন দেওয়া ফ্রি — কোনো পেমেন্ট লাগবে না। নিচের প্রাইভেট লিংকে আপনার বিজ্ঞাপনের অবস্থা দেখতে পাবেন।',
             'লিংকটি কারো সাথে শেয়ার করবেন না।',
           ],
           en: [
             `Your ad ${t} has been submitted. Reference: ${d.reference}`,
-            'Ads on VICEBOARD are free right now, so there is nothing to pay. The private link below shows where your ad stands.',
+            'Ads on KisuMisu are free right now, so there is nothing to pay. The private link below shows where your ad stands.',
             'Do not share this link.',
           ],
           button: d.trackingUrl ? { label: 'Track your ad · অবস্থা দেখুন', url: d.trackingUrl } : undefined,
@@ -92,8 +92,8 @@ function copy(d: EmailData): Copy {
     case 'published':
       return {
         subject: `Your ad is LIVE ${d.reference} · আপনার বিজ্ঞাপন এখন লাইভ`,
-        bn: [`অভিনন্দন! আপনার বিজ্ঞাপন ${t} এখন VICEBOARD বিলবোর্ডে চলছে। নতুন কেউ বিজ্ঞাপন দেওয়া পর্যন্ত এটি চলবে।`],
-        en: [`Congratulations! Your ad ${t} is now live on the VICEBOARD billboard. It stays up until someone else takes the spot.`],
+        bn: [`অভিনন্দন! আপনার বিজ্ঞাপন ${t} এখন KisuMisu বিলবোর্ডে চলছে। নতুন কেউ বিজ্ঞাপন দেওয়া পর্যন্ত এটি চলবে।`],
+        en: [`Congratulations! Your ad ${t} is now live on the KisuMisu billboard. It stays up until someone else takes the spot.`],
         button: { label: 'See it live · লাইভ দেখুন', url: d.siteUrl },
       }
     case 'rejected':
@@ -111,17 +111,17 @@ function copy(d: EmailData): Copy {
     case 'superseded':
       return {
         subject: `Your billboard moment has ended ${d.reference} · আপনার সময় শেষ`,
-        bn: [`নতুন একটি বিজ্ঞাপন বিলবোর্ডে এসেছে, তাই আপনার বিজ্ঞাপন ${t} এখন আর দেখানো হচ্ছে না। VICEBOARD ব্যবহারের জন্য ধন্যবাদ! আবার বিজ্ঞাপন দিতে চাইলে মাত্র ৳20।`],
-        en: [`A newer ad has taken the billboard, so ${t} is no longer showing. Thanks for using VICEBOARD! Want the spot back? It's ৳20.`],
-        button: { label: 'Open VICEBOARD', url: d.siteUrl },
+        bn: [`নতুন একটি বিজ্ঞাপন বিলবোর্ডে এসেছে, তাই আপনার বিজ্ঞাপন ${t} এখন আর দেখানো হচ্ছে না। KisuMisu ব্যবহারের জন্য ধন্যবাদ! যেকোনো সময় নতুন বিজ্ঞাপন দিতে পারেন।`],
+        en: [`A newer ad has taken the billboard, so ${t} is no longer showing. Thanks for using KisuMisu! Want the spot back? Put up a new ad any time.`],
+        button: { label: 'Open KisuMisu', url: d.siteUrl },
       }
   }
 }
 
 function footer(d: EmailData) {
   return {
-    bn: `আপনি এই ইমেইল পাচ্ছেন কারণ VICEBOARD-এ বিজ্ঞাপন ${d.reference} জমা দেওয়ার সময় এই ঠিকানা দেওয়া হয়েছিল। শুধু এই বিজ্ঞাপন নিয়েই আমরা ইমেইল করি।`,
-    en: `You get this email because this address was entered when submitting ad ${d.reference} on VICEBOARD. We only email about this ad.`,
+    bn: `আপনি এই ইমেইল পাচ্ছেন কারণ KisuMisu-এ বিজ্ঞাপন ${d.reference} জমা দেওয়ার সময় এই ঠিকানা দেওয়া হয়েছিল। শুধু এই বিজ্ঞাপন নিয়েই আমরা ইমেইল করি।`,
+    en: `You get this email because this address was entered when submitting ad ${d.reference} on KisuMisu. We only email about this ad.`,
   }
 }
 
@@ -148,7 +148,7 @@ export function renderEmail(d: EmailData): RenderedEmail {
     : ''
   const html = `<!doctype html><html><body style="margin:0;background:#140c14;font-family:'Hind Siliguri','Segoe UI',Roboto,Arial,sans-serif">
 <div style="max-width:560px;margin:0 auto;padding:28px 22px">
-<p style="margin:0 0 22px;font:700 22px/1 Arial,sans-serif;letter-spacing:.04em;color:#fff">VICE<span style="color:#ff8a3d">BOARD</span></p>
+<p style="margin:0 0 22px;font:700 22px/1 Arial,sans-serif;letter-spacing:.04em;color:#fff">Kisu<span style="color:#ff8a3d">Misu</span></p>
 <div style="background:#22141f;border:1px solid #3a2333;border-radius:16px;padding:22px">
 ${c.bn.map((s) => para(s, 'bn')).join('\n')}
 ${button}

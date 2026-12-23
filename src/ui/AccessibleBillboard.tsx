@@ -34,7 +34,7 @@ export function AccessibleBillboard({ ad, updatedAt }: { ad: BillboardAd | null;
           {ad.contact_info && <p>Contact: {ad.contact_info}</p>}
         </>
       ) : (
-        <p>The billboard is available. Use the Edit banner button to submit an advertisement for 20 taka.</p>
+        <p>The billboard is available. Use the Edit banner button to submit an advertisement.</p>
       )}
       {updatedAt && <p>Last updated {new Date(updatedAt).toLocaleString()}.</p>}
     </section>

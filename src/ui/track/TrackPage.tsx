@@ -31,7 +31,7 @@ export default function TrackPage() {
   const [saved, setSaved] = useState(() => loadStoredSubmissions().some((s) => s.id === id))
 
   useEffect(() => {
-    document.title = 'Track your ad · VICEBOARD'
+    document.title = 'Track your ad · KisuMisu'
   }, [])
 
   const load = async () => {
@@ -63,7 +63,7 @@ export default function TrackPage() {
     <main className="min-h-full bg-[radial-gradient(ellipse_at_top,#3a1a2a_0%,#0b0610_60%)] px-4 py-8 sm:py-14">
       <div className="mx-auto max-w-lg">
         <Link to="/" className="font-display text-3xl tracking-[0.06em] text-white">
-          VICE<span className="text-ember-400">BOARD</span>
+          Kisu<span className="text-ember-400">Misu</span>
         </Link>
         <h1 className="mt-6 text-2xl font-extrabold text-white">Your advertisement</h1>
 

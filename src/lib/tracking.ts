@@ -16,6 +16,6 @@ export function readTrackingToken(hash: string = window.location.hash): string |
 }
 
 export function whatsappShareUrl(link: string, reference: string): string {
-  const text = `My VICEBOARD ad (${reference}) — track it here: ${link}`
+  const text = `My KisuMisu ad (${reference}) — track it here: ${link}`
   return `https://wa.me/?text=${encodeURIComponent(text)}`
 }

@@ -174,7 +174,7 @@ export default function EditorPanel({
       return
     }
     if (!BACKEND_CONFIGURED) {
-      setSubmitError('This deployment is not connected to the VICEBOARD backend yet, so submissions are disabled.')
+      setSubmitError('This deployment is not connected to the KisuMisu backend yet, so submissions are disabled.')
       return
     }
     if (!settings.submissions_open) {

@@ -7,7 +7,7 @@
 // Configuration (Edge Function secrets):
 //   RESEND_API_KEY       required to send; without it nothing is sent and the
 //                        queue simply waits (emails go out once it is set)
-//   EMAIL_FROM           default "VICEBOARD <onboarding@resend.dev>" (Resend's
+//   EMAIL_FROM           default "KisuMisu <onboarding@resend.dev>" (Resend's
 //                        test sender, which only delivers to the Resend
 //                        account's own address); use an address on a domain
 //                        verified in Resend to reach real visitors
@@ -67,7 +67,7 @@ async function send(e: Claimed, key: string): Promise<Outcome> {
         'Idempotency-Key': `viceboard-email-${e.id}`,
       },
       body: JSON.stringify({
-        from: Deno.env.get('EMAIL_FROM') ?? 'VICEBOARD <onboarding@resend.dev>',
+        from: Deno.env.get('EMAIL_FROM') ?? 'KisuMisu <onboarding@resend.dev>',
         to: [e.email],
         subject: msg.subject,
         html: msg.html,

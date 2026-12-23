@@ -45,7 +45,7 @@ export function ShareTracking({ id, token, reference, compact = false }: { id: s
           <button
             type="button"
             className="btn-ghost !px-3 !py-1.5 text-xs"
-            onClick={() => navigator.share({ title: `VICEBOARD ad ${reference}`, url: link }).catch(() => {})}
+            onClick={() => navigator.share({ title: `KisuMisu ad ${reference}`, url: link }).catch(() => {})}
           >
             Share…
           </button>

@@ -110,7 +110,7 @@ export function computeLayout(ctx: CanvasRenderingContext2D, c: BillboardContent
   ctx.font = `600 ${descSize}px ${FONT_BODY}`
   const descLines = c.description ? wrap(ctx, c.description, Math.min(titleMaxW, 980), 3) : []
 
-  const eyebrow = c.house ? 'VICEBOARD · LIVE BILLBOARD' : displayDomain(c.website_url) || 'NOW SHOWING'
+  const eyebrow = c.house ? 'KISUMISU · LIVE BILLBOARD' : displayDomain(c.website_url) || 'NOW SHOWING'
 
   // vertical rhythm of the left column, centred
   const eyebrowH = 44

@@ -32,7 +32,7 @@ const LIP = 0.32
 /**
  * The curved, corner-wrapping LED billboard: screen surface (custom
  * geometry with arc-length UVs), metal frame, amber accent lines, the
- * dedicated Last Updated timer panel and the VICEBOARD crown sign.
+ * dedicated Last Updated timer panel and the KisuMisu crown sign.
  */
 export function Billboard3D({
   presenter,
@@ -158,7 +158,7 @@ export function Billboard3D({
   const signMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: neonSignTexture('VICEBOARD', '#ff3d9a', `italic 900 150px 'Manrope Variable', sans-serif`),
+        map: neonSignTexture('KisuMisu', '#ff3d9a', `italic 900 150px 'Manrope Variable', sans-serif`),
         transparent: true,
         depthWrite: false,
         toneMapped: false,

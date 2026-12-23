@@ -1,4 +1,4 @@
-// HTTP helpers shared by all VICEBOARD Edge Functions.
+// HTTP helpers shared by all KisuMisu Edge Functions.
 
 const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ?? '*')
   .split(',')

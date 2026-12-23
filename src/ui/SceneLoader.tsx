@@ -16,7 +16,7 @@ export function SceneLoader({ ready }: { ready: boolean }) {
     >
       <div className="text-center">
         <div className="font-display text-5xl tracking-[0.08em] text-white sm:text-6xl">
-          VICE<span className="text-ember-400">BOARD</span>
+          Kisu<span className="text-ember-400">Misu</span>
         </div>
         <div className="mx-auto mt-5 h-[2px] w-40 overflow-hidden rounded bg-white/10">
           <div className="h-full w-1/2 animate-[loader_1.1s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-ember-400 to-transparent" />

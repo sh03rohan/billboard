@@ -62,7 +62,7 @@ export function CityScene({
         onReady?.()
       }}
       role="img"
-      aria-label="3D city street with the VICEBOARD curved LED billboard"
+      aria-label="3D city street with the KisuMisu curved LED billboard"
     >
       <PerformanceMonitor
         onDecline={() => {

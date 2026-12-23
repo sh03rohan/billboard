@@ -37,7 +37,7 @@ export default function AdminApp() {
   const [admin, setAdmin] = useState<boolean | null>(null)
 
   useEffect(() => {
-    document.title = 'VICEBOARD · Admin'
+    document.title = 'KisuMisu · Admin'
     if (!sb) return
     sb.auth.getSession().then(({ data }) => {
       setSession(data.session)
@@ -72,7 +72,7 @@ export default function AdminApp() {
       <Shell>
         <Card>
           <h2 className="text-lg font-bold">Not authorized</h2>
-          <p className="mt-2 text-sm text-white/60">This account is not listed as a VICEBOARD administrator.</p>
+          <p className="mt-2 text-sm text-white/60">This account is not listed as a KisuMisu administrator.</p>
           <button className="btn-ghost mt-4" onClick={() => sb.auth.signOut()}>Sign out</button>
         </Card>
       </Shell>
@@ -89,7 +89,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-full bg-[radial-gradient(ellipse_at_top,#2a1030_0%,#0b0610_60%)] px-4 py-10">
       <div className="mx-auto max-w-md">
         <h1 className="mb-6 text-center font-display text-3xl tracking-[0.06em]">
-          VICE<span className="text-ember-400">BOARD</span> <span className="text-white/40">ADMIN</span>
+          Kisu<span className="text-ember-400">Misu</span> <span className="text-white/40">ADMIN</span>
         </h1>
         {children}
       </div>
@@ -202,7 +202,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
       <header className="sticky top-0 z-10 border-b border-white/8 bg-ink-950/80 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4 px-4 py-3">
           <h1 className="font-display text-2xl tracking-[0.06em]">
-            VICE<span className="text-ember-400">BOARD</span> <span className="text-white/40">ADMIN</span>
+            Kisu<span className="text-ember-400">Misu</span> <span className="text-white/40">ADMIN</span>
           </h1>
           <nav className="flex flex-1 flex-wrap gap-1">
             {tabs.map((t) => (

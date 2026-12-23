@@ -1,10 +1,10 @@
-# VICEBOARD
+# KisuMisu
 
 **Your 20 Taka. Your Moment. Your Billboard.**
 
-![VICEBOARD — the curved LED billboard at sunset](docs/screenshot.png)
+![KisuMisu — the curved LED billboard at sunset](docs/screenshot.png)
 
-VICEBOARD is a public digital billboard inside a cinematic 3D city. Visitors land on a street corner at sunset and see a curved LED screen wrapped around a glass tower. Anyone can pay **৳20 (BDT)** through bKash to replace the advertisement on it. Each new ad is reviewed by a moderator before it goes live, and then every visitor sees it at the same moment.
+KisuMisu is a public digital billboard inside a cinematic 3D city. Visitors land on a street corner at sunset and see a curved LED screen wrapped around a glass tower. Anyone can pay **৳20 (BDT)** through bKash to replace the advertisement on it. Each new ad is reviewed by a moderator before it goes live, and then every visitor sees it at the same moment.
 
 ---
 
@@ -14,7 +14,7 @@ VICEBOARD is a public digital billboard inside a cinematic 3D city. Visitors lan
 | --- | --- |
 | 3D city | React Three Fiber, all geometry and textures generated in code (no third-party art). Rounded-corner hero tower, 20 surrounding buildings with procedural facades, neon signs, a distant skyline, avenues with lane markings and crosswalks, sidewalks, a plaza, instanced palms that sway, street lights with light pools, working traffic signals, and cars that stop at red lights and brake behind each other. There is a procedural sunset sky with sun and clouds, image-based lighting generated from that sky, fog, soft shadows and bloom. |
 | Camera | OrbitControls with damping and inertia. Horizontal orbit is limited to ±31° and vertical tilt is clamped, zoom has a minimum and maximum, and panning is off. A safety clamp keeps the camera above the street and out of the tower. There is a cinematic fly-in, a recenter button, and framing that adapts to portrait screens. Touch drag and pinch zoom work on mobile. |
-| Billboard | Custom corner-wrapping geometry (flat run, quarter arc, flat run) with arc-length UVs, so the content follows the curve without distortion. A custom LED shader draws a pixel grid that fades out when the pixels get too small to see (no moiré), a glass sheen and a scanline transition between ads. It sits in a metal frame with amber accent lines and a neon VICEBOARD crown sign. |
+| Billboard | Custom corner-wrapping geometry (flat run, quarter arc, flat run) with arc-length UVs, so the content follows the curve without distortion. A custom LED shader draws a pixel grid that fades out when the pixels get too small to see (no moiré), a glass sheen and a scanline transition between ads. It sits in a metal frame with amber accent lines and a neon KisuMisu crown sign. |
 | Media | Images are loaded as textures. Video plays through an HTML5 `<video>` element fed into a Three.js `VideoTexture` (muted, inline, autoplay, with a retry on the first tap if autoplay is blocked). The poster frame shows first, so the screen is never black while the video loads. If the video fails, the poster is used as an image. Media is cover-cropped to the 3.2:1 screen, biased slightly towards the top. Old videos and GPU resources are released when content changes. |
 | Presentation | **Video:** the full video plays. At 87% of its length the picture dims and a gradient fades in. The title is revealed line by line with masked slide-ups, then the description, the custom fields one after another, the CTA (scale and fade) and the website/contact line. When the video ends, the information screen holds for the ad's configured time (3–15 s, default 6), then the video restarts. **Image:** a slow Ken Burns drift, then the same reveal, hold and outro, on a loop. |
 | Timer | **Last Updated · `DD : HH : MM : SS`** has its own curved panel with its own canvas, texture and mesh, mounted under the screen and drawn last. No content phase can cover it. It counts up from `billboard_state.updated_at` in the database, corrected for the gap between the visitor's clock and the server clock. It is the same for every visitor, survives refreshes, works in any time zone, and restarts at 00 whenever an ad is published or the board is cleared. |

@@ -51,10 +51,10 @@ export function Hud({
       >
         <div>
           <h1 className="font-display text-[1.65rem] leading-none tracking-[0.06em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-[2rem]">
-            VICE<span className="bg-gradient-to-r from-ember-300 via-ember-500 to-neon-pink bg-clip-text text-transparent">BOARD</span>
+            Kisu<span className="bg-gradient-to-r from-ember-300 via-ember-500 to-neon-pink bg-clip-text text-transparent">Misu</span>
           </h1>
           <p className="mt-1.5 hidden text-[0.7rem] font-bold uppercase tracking-[0.22em] text-white/60 drop-shadow sm:block">
-            Your 20 Taka. Your Moment. Your Billboard.
+            Your Moment. Your Billboard.
           </p>
         </div>
       </header>

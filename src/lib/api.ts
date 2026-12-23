@@ -16,7 +16,7 @@ export class ApiError extends Error {
 
 function requireClient() {
   const sb = getSupabase()
-  if (!sb) throw new ApiError('The VICEBOARD backend is not configured on this deployment.', 503)
+  if (!sb) throw new ApiError('The KisuMisu backend is not configured on this deployment.', 503)
   return sb
 }
 

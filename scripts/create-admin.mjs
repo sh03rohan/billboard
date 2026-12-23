@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Creates (or promotes) a VICEBOARD administrator.
+// Creates (or promotes) a KisuMisu administrator.
 //
 //   SUPABASE_URL=https://<project>.supabase.co \
 //   SUPABASE_SERVICE_ROLE_KEY=<service role key> \
@@ -40,4 +40,4 @@ if (created.error) {
 
 const { error } = await sb.from('admin_users').upsert({ user_id: userId, role }, { onConflict: 'user_id' })
 if (error) throw error
-console.log(`✔ ${email} is now a VICEBOARD ${role}. Sign in at /admin.`)
+console.log(`✔ ${email} is now a KisuMisu ${role}. Sign in at /admin.`)
