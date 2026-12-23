@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { LiveStatus } from '../hooks/useLiveBillboard'
-import { ListIcon, RecenterIcon } from './icons'
+import { ListIcon, RecenterIcon, ShareIcon } from './icons'
 import { CityClock } from './CityClock'
 
 export function Hud({
@@ -8,6 +8,7 @@ export function Hud({
   connected,
   showHint,
   onRecenter,
+  onShare,
   hasSubmissions,
   onOpenSubmissions,
   hidden,
@@ -18,6 +19,7 @@ export function Hud({
   connected: boolean
   showHint: boolean
   onRecenter: () => void
+  onShare: () => void
   hasSubmissions: boolean
   onOpenSubmissions: () => void
   hidden: boolean
@@ -80,15 +82,17 @@ export function Hud({
       </div>
 
       {/* bottom-left controls */}
-      {webgl && (
         <div
           className="pointer-events-auto absolute bottom-0 left-0 flex items-center gap-3 p-4 sm:p-6"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
-          <button onClick={onRecenter} className="glass grid h-11 w-11 place-items-center rounded-full text-white/80 hover:text-white" aria-label="Recenter view on the billboard" title="Recenter view">
+          {webgl && <button onClick={onRecenter} className="glass grid h-11 w-11 place-items-center rounded-full text-white/80 hover:text-white" aria-label="Recenter view on the billboard" title="Recenter view">
             <RecenterIcon />
+          </button>}
+          <button onClick={onShare} className="glass grid h-11 w-11 place-items-center rounded-full text-white/80 hover:text-white" aria-label="Share the billboard" title="Share">
+            <ShareIcon />
           </button>
-          {!touch && (
+          {webgl && !touch && (
             <p
               className={`hidden text-xs font-semibold text-white/60 transition-opacity duration-700 sm:block ${showHint ? 'opacity-100' : 'opacity-0'}`}
             >
@@ -96,7 +100,6 @@ export function Hud({
             </p>
           )}
         </div>
-      )}
       {/* touch screens: centred pill above the bottom controls, gone after the first gesture or 8 s */}
       {webgl && touch && (
         <p

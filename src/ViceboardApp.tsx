@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS, type PublicSettings } from './lib/types'
 import { BACKEND_CONFIGURED } from './lib/env'
 import { Hud } from './ui/Hud'
 import { EditButton } from './ui/EditButton'
+import type { Snapshot } from './ui/share/sharePicture'
 import { SceneLoader } from './ui/SceneLoader'
 import { getDayLook } from './scene/dayCycle'
 import { PaymentReturnBanner } from './ui/PaymentReturnBanner'
@@ -27,6 +28,7 @@ const DhakaScene = lazyRetry(() => {
   return import('./dhaka/DhakaScene').then((m) => ({ default: m.DhakaScene }))
 })
 const EditorPanel = lazyRetry(() => import('./ui/editor/EditorPanel'))
+const SharePanel = lazyRetry(() => import('./ui/share/SharePanel'))
 const SubmissionsPanel = lazyRetry(() => import('./ui/SubmissionsPanel'))
 
 export function ViceboardApp() {
@@ -65,6 +67,9 @@ export function ViceboardApp() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [resumeId, setResumeId] = useState<string | null>(null)
   const [submissionsOpen, setSubmissionsOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const snapshot = useRef<Snapshot | null>(null)
+  const takeSnapshot = useCallback<Snapshot>((w, h) => snapshot.current?.(w, h) ?? null, [])
   const [resetSignal, setResetSignal] = useState(0)
   const [interacted, setInteracted] = useState(false)
   const [sceneReady, setSceneReady] = useState(!hasWebGL)
@@ -77,6 +82,8 @@ export function ViceboardApp() {
     setEditorOpen(true)
   }, [])
 
+  const closeShare = useCallback(() => setShareOpen(false), [])
+
   const onScreenClick = useCallback(() => {
     if (ad?.website_url) setVisitChip(true)
     else if (!ad) openEditor()
@@ -88,7 +95,7 @@ export function ViceboardApp() {
     return () => clearTimeout(t)
   }, [visitChip])
 
-  const modalOpen = editorOpen || submissionsOpen
+  const modalOpen = editorOpen || submissionsOpen || shareOpen
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-ink-950">
@@ -115,6 +122,7 @@ export function ViceboardApp() {
               onInteract={() => setInteracted(true)}
               onReady={() => setTimeout(() => setSceneReady(true), 350)}
               onFallback={() => setDhaka(false)}
+              snapshot={snapshot}
             />
           ) : (
             <CityScene
@@ -145,6 +153,7 @@ export function ViceboardApp() {
         connected={connected}
         showHint={!interacted && sceneReady && hasWebGL}
         onRecenter={() => setResetSignal((n) => n + 1)}
+        onShare={() => setShareOpen(true)}
         hasSubmissions={hasSubmissions}
         onOpenSubmissions={() => setSubmissionsOpen(true)}
         hidden={modalOpen}
@@ -196,6 +205,7 @@ export function ViceboardApp() {
             onSubmitted={() => setHasSubmissions(true)}
           />
         )}
+        {shareOpen && <SharePanel title={ad?.title ?? null} snapshot={takeSnapshot} onClose={closeShare} />}
         {submissionsOpen && (
           <SubmissionsPanel
             onClose={() => {

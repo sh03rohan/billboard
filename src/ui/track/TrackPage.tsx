@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ApiError, fetchSubmissionStatus, finalizeSubmission, loadStoredSubmissions, storeSubmission, type PaymentInstructions } from '../../lib/api'
 import { BACKEND_CONFIGURED } from '../../lib/env'
@@ -8,6 +8,8 @@ import { PaymentStep } from '../editor/PaymentStep'
 import { STATUS_LABELS } from '../statusLabels'
 import { CATEGORY_LABELS, FIELD_LABELS, type ScreenCategory } from '../../../supabase/functions/_shared/contentRules.ts'
 import { ShareTracking } from './ShareTracking'
+
+const SharePanel = lazy(() => import('../share/SharePanel'))
 
 const EXPLAIN: Record<string, string> = {
   awaiting_media: 'The upload was not finished. Please create the ad again from the billboard.',
@@ -28,6 +30,7 @@ export default function TrackPage() {
   const [status, setStatus] = useState<SubmissionStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [payment, setPayment] = useState<PaymentInstructions | null>(null)
+  const [sharing, setSharing] = useState(false)
   const [saved, setSaved] = useState(() => loadStoredSubmissions().some((s) => s.id === id))
 
   useEffect(() => {
@@ -111,7 +114,10 @@ export default function TrackPage() {
               </p>
             )}
             {status.status === 'published' && (
-              <Link to="/" className="btn-primary w-full">See it on the billboard</Link>
+              <>
+                <Link to="/" className="btn-primary w-full">See it on the billboard</Link>
+                <button type="button" className="btn-ghost w-full" onClick={() => setSharing(true)}>Share it with everyone</button>
+              </>
             )}
           </div>
         )}
@@ -144,6 +150,11 @@ export default function TrackPage() {
           <Link to="/" className="underline hover:text-white/70">Back to the billboard</Link>
         </p>
       </div>
+      {sharing && status && (
+        <Suspense fallback={null}>
+          <SharePanel title={status.title} snapshot={null} onClose={() => setSharing(false)} />
+        </Suspense>
+      )}
     </main>
   )
 }

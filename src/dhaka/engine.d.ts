@@ -9,6 +9,8 @@ export interface CityApi {
   readonly full: boolean
   readonly view: CityView
   readonly sfx: { readonly on: boolean; preload(): Promise<void>; start(): Promise<void>; stop(): void; level(): [number, number, string] }
+  /** a still of the billboard, or null while the city is still loading */
+  snapshot(width: number, height: number): HTMLCanvasElement | null
   setPaused(paused: boolean): void
   setView(view: CityView): void
   dispose(): void

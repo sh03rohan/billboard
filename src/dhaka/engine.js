@@ -178,7 +178,16 @@ export function createCity(o) {
     const [vl, wheels, pb, pj] = await Promise.all([veh, wj, fb, fj, art]); if (dead) return; traffic = new Traffic(!HI || o.reducedMotion); crowd = new Crowd(folk(pb, pj), traffic, HI ? 26 : 16, live); await nextFrame(); if (dead) return; moveVehicles = buildVehicles(vl, wheels); for (let i = 0; i < 200; i++) { traffic.step(0.05); crowd.step(0.05, traffic.t) } moveVehicles(0); await nextFrame(); if (dead) return
     await renderer.compileAsync(live, camera, dyn).catch(() => {}); if (dead) return; live.visible = true; full = true; envKey = ''; applyLook(getDayLook()); if (nrm) { const n = stack(await nrm); if (dead) return; G.uSurfN.value = n; if (!lite) { G.uBump.value = 0.9; dirty = true } } warm = 0; api.full = true; o.onFull?.()
   }
-  const api = { sfx, loaded: false, full: false, setPaused(p) { paused = p; if (api.loaded) run(!p); sfx.hidden(p || document.hidden) }, setView, get view() { return view },
+  /** One still of the billboard at any size, drawn between two frames so the visible picture never changes. */
+  function snapshot(w, h) {
+    if (!ready || dead) return null
+    const q = camera.quaternion.clone(), p = camera.position.clone(), f = camera.fov, k = w / h
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = k; put({ az: AZ, po: (k < 1 ? 94 : 93.2) * D, d: k < 1 ? 45 : 49, f: k < 0.7 ? 60 : k < 1 ? 47 : 40 }); camera.updateMatrixWorld()
+    renderer.autoClear = false; renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera); renderer.render(dyn, camera)
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(cv, 0, 0, w, h)
+    camera.position.copy(p); camera.quaternion.copy(q); camera.fov = f; renderer.setPixelRatio(ratio); size(); dirty = true; rest = 0; draw(); return c
+  }
+  const api = { sfx, snapshot, loaded: false, full: false, setPaused(p) { paused = p; if (api.loaded) run(!p); sfx.hidden(p || document.hidden) }, setView, get view() { return view },
     dispose() { dead = true; renderer.setAnimationLoop(null); sfx.stop(); unsub?.(); ro.disconnect(); for (const e of ['pointerup', 'touchend', 'keydown']) removeEventListener(e, poke); document.removeEventListener('visibilitychange', vis); controls.dispose(); for (const s of [scene, dyn]) s.traverse((m) => m.geometry?.dispose()); still?.dispose(); turnRT?.dispose(); cubeA.dispose(); cubeB.dispose(); shRT.dispose(); renderer.dispose(); renderer.forceContextLoss(); cv.remove() },
     debug: { dyn, draw, get dirty() { return dirty }, set dirty(v) { dirty = v }, scene, camera, controls, renderer, G, step: simulate, frame, applyLook, get traffic() { return traffic }, get ratio() { return [+ratio.toFixed(2), +turn.toFixed(2), lite] }, set turn(v) { turn = v }, tune: (f, t) => tune(f, t), tuneOff() { tuning = false } } }
   boot().catch((e) => { if (!dead) { console.error(e); if (!api.loaded) o.onError?.(e) } }); return api
