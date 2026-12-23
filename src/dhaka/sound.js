@@ -1,3 +1,4 @@
+import { cityFile } from './load.js'
 // Street sound: every engine, horn, bell, footstep and voice is placed where its source is on screen.
 export function createSound(hi) {
   let ctx, buf, map, master, raw, tag, want = false, on = false, pool = [], beds = {}, last = 0
@@ -11,7 +12,7 @@ export function createSound(hi) {
   const S = {
     log: [], spectrum() { const f = new Float32Array(1024); S.an.getFloatFrequencyData(f); let lo = 0, hi_ = 0; f.forEach((d, i) => { const p = 10 ** (d / 10), q = (i * ctx.sampleRate) / 2048; if (q < 300) lo += p; else if (q < 8000) hi_ += p }); return +(hi_ / (lo + hi_)).toFixed(2) }, level() { const a = new Float32Array(2048); S.an.getFloatTimeDomainData(a); let m = 0, q = 0; for (const v of a) { m = Math.max(m, Math.abs(v)); q += v * v } return [+Math.sqrt(q / 2048).toFixed(3), +m.toFixed(3), ctx.state] }, get on() { return on }, get active() { return pool.length },
     // fetched and decoded ahead of time, so the tap itself can start the sound at once
-    preload() { return (raw ??= (async () => { const [a, m] = await Promise.all([fetch('/city/sfx.mp3').then((r) => { if (!r.ok) throw new Error('sfx ' + r.status); return r.arrayBuffer() }), fetch('/city/sfx.json').then((r) => r.json())]); map = m; buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(a) })().catch((e) => { raw = null; throw e })) },
+    preload() { return (raw ??= (async () => { const [a, m] = await Promise.all([fetch(cityFile('sfx.mp3')).then((r) => { if (!r.ok) throw new Error('sfx ' + r.status); return r.arrayBuffer() }), fetch(cityFile('sfx.json')).then((r) => r.json())]); map = m; buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(a) })().catch((e) => { raw = null; throw e })) },
     // must run inside the tap: phones only unlock audio during the gesture
     unlock() {
       if (!ctx) {

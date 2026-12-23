@@ -18,7 +18,10 @@ the MakeHuman checkout and the font packages next to it (paths are at the top of
 3. `build.py` street, `bake.py ground` (about 4 minutes; leave out `ground` when the street plan is unchanged)
 4. `vehicles.py` then `bake_v.py`
 5. `sfx.py`
-6. compress each GLB with `gltf-transform meshopt --level high`, gzip it and save as `public/city/<name>.bin`
+6. `node compact.mjs <repo>/public/city` (from a folder with `@gltf-transform/core` and `meshoptimizer`, next to `out/` and `web/`):
+   thins the models, merges them into few large draws and writes `near`, `far`, `veh` and `people` `.bin`
+7. surfaces are stacked in the order of `L` in `compact.mjs` into `surf_c.webp` / `surf_n.webp`; grime, ground shadow and skies are stored upside down
+8. raise `V` in `src/dhaka/load.js` (and the poster address in `ViceboardApp.tsx`): browsers keep these files for a year
 
 `out/arch.json` (wheel arches) is copied into `src/dhaka/engine.js` as `ARCH`.
 

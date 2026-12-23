@@ -44,25 +44,9 @@ export class Traffic {
 // ------------------------------------------------------------------ pedestrians
 const NAMES = ['shirt', 'tee', 'polo', 'panjabi', 'lungi', 'salwar', 'hijab', 'borka']
 const TOPS = { shirt: ['#8fb0cf', '#e6e2d6', '#5b7f6a', '#b98a8a', '#d6d9de', '#3f5877'], tee: ['#a5302c', '#2f5d8a', '#e0b23a', '#2b2d31', '#4d7a52'], polo: ['#2a5a44', '#7a2230', '#d8d3c4', '#35507c'], panjabi: ['#ece7da', '#dfe6ea', '#8fa9a0', '#c9b48a', '#6e2b34'], lungi: ['#d9d3c3', '#8a9aa6', '#b56a3c', '#e4e0d4'], salwar: ['#b3315c', '#2a7f86', '#d07a2c', '#6a3b8a', '#3a7f45'], hijab: ['#6b4a78', '#2f6b73', '#a5486a', '#8c7a5a'], borka: ['#15161a', '#1d2330', '#2a1f2c'] }
+export const PAINT_RIDER = TOPS.tee
 const BOTS = { shirt: ['#23262e', '#3a352e', '#2b3646'], tee: ['#27364f', '#3b4b66', '#1f2126'], polo: ['#2c2b2a', '#454036'], panjabi: ['#e6e1d3', '#d8d8d8'], lungi: ['#2b5f7a', '#6e2a35', '#2f6a48', '#4a3f77'], salwar: ['#e8dfd0', '#2b2b30', '#c9a24a'], hijab: ['#2a2a30', '#d9d0c0'], borka: ['#15161a'] }
 const SKINS = ['#7a4f35', '#8f6143', '#6a432c', '#a07050', '#7f543a', '#5a3825']
-export async function loadPeople(A, dress, U, hi, unzip) {
-  const [J, B] = await Promise.all([fetch(A + 'people.json').then((r) => r.json()), unzip(A + 'people.bin')]); const rows = J._rows, h = new Uint16Array(B, J._m[0], J._m[1]), tx = new Uint16Array(17 * 3 * rows * 4)
-  tx.set(h); const tex = new THREE.DataTexture(tx, 51, rows, THREE.RGBAFormat, THREE.HalfFloatType); tex.needsUpdate = true
-  const SK = `attribute vec4 bi; attribute vec4 bw; attribute vec4 iClip; uniform sampler2D uBones; mat4 bone(float b,float r){ int x=int(b+.5)*3,y=int(r+.5); vec4 p=texelFetch(uBones,ivec2(x,y),0),q=texelFetch(uBones,ivec2(x+1,y),0),s=texelFetch(uBones,ivec2(x+2,y),0); return mat4(p.x,q.x,s.x,0.,p.y,q.y,s.y,0.,p.z,q.z,s.z,0.,p.w,q.w,s.w,1.); }
-  mat4 rowm(float r){ return bone(bi.x,r)*bw.x+bone(bi.y,r)*bw.y+bone(bi.z,r)*bw.z+bone(bi.w,r)*bw.w; } mat4 skinm(){ float f=fract(iClip.z)*iClip.y,a=floor(f); float n=mod(a+1.,iClip.y); return rowm(iClip.x+a)*(1.-(f-a))+rowm(iClip.x+n)*(f-a); }`
-  const mat = dress(new THREE.MeshStandardMaterial({ roughness: 0.78 }), { person: 1 }), base = mat.onBeforeCompile; mat.onBeforeCompile = (s, r) => { base(s, r); s.uniforms.uBones = { value: tex }
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SK}\nattribute float part; attribute vec3 iTop,iBot,iSkin; varying vec3 vPC; varying vec3 vRP; varying float vPart;`).replace('#include <beginnormal_vertex>', 'mat4 SM=skinm(); vec3 objectNormal=normalize(mat3(SM)*normal);')
-      .replace('#include <begin_vertex>', `vec3 transformed=(SM*vec4(position,1.)).xyz; vRP=position; vPart=part; int k=int(part+.5); vPC=k==0||k==9?iSkin:(k==1||k==10?vec3(.012,.010,.009):(k==2?iTop:(k==3?iBot:(k==4?vec3(.022,.018,.016):(k==5?vec3(.62,.58,.54):(k==6?vec3(.02,.012,.008):(k==7?iSkin*vec3(.92,.62,.60):mix(iBot,iTop,.35)))))))); if(k==9) vPC*=.32;`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPC; varying vec3 vRP; varying float vPart;').replace('#include <map_fragment>', `diffuseColor.rgb=vPC;\n#include <map_fragment>`) }
-  mat.customProgramCacheKey = () => 'person'
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = (s) => { s.uniforms.uBones = { value: tex }; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SK}`).replace('#include <begin_vertex>', 'vec3 transformed=(skinm()*vec4(position,1.)).xyz;') }
-  const G = {}
-  for (const n of NAMES) { const e = J[n], g = new THREE.BufferGeometry(), v = e.v, p = new Int16Array(B, e.pos[0], e.pos[1]), P = new Float32Array(p.length); for (let i = 0; i < p.length; i++) P[i] = p[i] / 8000
-    const nn = new Int8Array(B, e.nor[0], e.nor[1]), Nn = new Float32Array(nn.length); for (let i = 0; i < nn.length; i++) Nn[i] = nn[i] / 127; g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(v * 2), 2))
-    const au = new Float32Array(v * 2); for (let i = 0; i < v; i++) au[i * 2] = 0.72 + 0.28 * Math.max(0, Nn[i * 3 + 1] * 0.5 + 0.5); g.setAttribute('aux', new THREE.BufferAttribute(au, 2)); g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(new Uint8Array(B, e.part[0], e.part[1])), 1)); g.setAttribute('bi', new THREE.BufferAttribute(new Float32Array(new Uint8Array(B, e.bi[0], e.bi[1])), 4)); g.setAttribute('bw', new THREE.BufferAttribute(new Uint8Array(B, e.bw[0], e.bw[1]).slice(), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(B, e.idx[0], e.idx[1]).slice(), 1)); G[n] = g }
-  return { J, G, mat, depth, hi }
-}
 const PATH = [ // pavement walks: axis, fixed coordinate, from, to (against the buildings, clear of poles and stalls)
   ['x', 6.35, -70, 4.4], ['z', 6.35, -62, 4.4], ['x', 25.4, -64, 4.2], ['z', 25.5, -56, 4.2], ['x', 25.6, 28.4, 62], ['z', 25.6, 28.4, 58]]
 export class Crowd {
@@ -75,7 +59,7 @@ export class Crowd {
     for (const [n, x, z, ry] of [['lungi', -12.6, 7.15, 0.1], ['shirt', -11.2, 6.7, -0.6], ['polo', -13.9, 6.75, 0.5], ['panjabi', -12.4, 9.0, Math.PI], ['tee', 4.9, 4.9 + 1.2, 2.2], ['hijab', 5.9, 5.6, -1.2], ['lungi', 31.2, 8.55, Math.PI], ['salwar', 30.6, 6.6, 0.2], ['shirt', 26.4, 27.2, -2.2], ['polo', 25.7, 26.2, 0.9]]) add({ n, mode: 'stand', x, z, ry, clip: 'idle' })
     this.mesh = {}; this.at = {}; const by = {}; for (const p of this.list) (by[p.n] ??= []).push(p); this.riders = []
     traffic.v.forEach((v, i) => { if (v.kind === 'rick') { const p = { n: ['lungi', 'polo', 'tee'][i % 3], mode: 'ride', v2: v, clip: 'pedal', top: pick(TOPS.lungi), bot: pick(BOTS.lungi), skin: pick(SKINS), sc: 1, ph: rnd() }; this.riders.push(p); (by[p.n] ??= []).push(p) } }); this.by = by
-    const c = new THREE.Color(); for (const [n, L] of Object.entries(by)) { const g = P.G[n].clone(), m = new THREE.InstancedMesh(g, P.mat, L.length), cl = new THREE.InstancedBufferAttribute(new Float32Array(L.length * 4), 4); cl.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iClip', cl); for (const [a, k] of [['iTop', 'top'], ['iBot', 'bot'], ['iSkin', 'skin']]) { const f = new Float32Array(L.length * 3); L.forEach((p, i) => { c.set(p[k]).toArray(f, i * 3) }); g.setAttribute(a, new THREE.InstancedBufferAttribute(f, 3)) } m.frustumCulled = false; m.receiveShadow = true; m.castShadow = P.hi; m.customDepthMaterial = P.depth; group.add(m); this.mesh[n] = m }
+    const c = new THREE.Color(); for (const [n, L] of Object.entries(by)) { const g = P.G[n].clone(), m = new THREE.InstancedMesh(g, P.mat, L.length), cl = new THREE.InstancedBufferAttribute(new Float32Array(L.length * 4), 4); cl.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iClip', cl); for (const [a, k] of [['iTop', 'top'], ['iBot', 'bot'], ['iSkin', 'skin']]) { const f = new Float32Array(L.length * 3); L.forEach((p, i) => { c.set(p[k]).toArray(f, i * 3) }); g.setAttribute(a, new THREE.InstancedBufferAttribute(f, 3)) } m.frustumCulled = false; group.add(m); this.mesh[n] = m }
     this.ev = []
   }
   step(dt, t) {
@@ -94,22 +78,5 @@ export class Crowd {
       if (p.mode === 'ride') { const v = p.v2, a = v.ry + Math.PI / 2, f = 0.23; O.set(v.x + Math.cos(v.ry) * f, 0, v.z - Math.sin(v.ry) * f); q.setFromAxisAngle(Y, a); p.ph = (v.dist / 4.6) % 1 } else { O.set(p.x, p.y, p.z); q.setFromAxisAngle(Y, p.ry ?? 0) }
       m.setMatrixAt(i, M.compose(O, q, S.setScalar(p.sc))); c.setXYZW(i, e[0], e[1], p.ph, 0) }); m.instanceMatrix.needsUpdate = true; c.needsUpdate = true }
     return this.ev
-  }
-}
-// ------------------------------------------------------------------ vehicle meshes
-export function buildVehicles(parts, wheelParts, wheels, traffic, T, paintMat, group, hi) {
-  const types = {}, V = []; for (const v of traffic.v) (types[v.mesh] ??= []).push(v); const c = new THREE.Color()
-  for (const [mesh, L] of Object.entries(types)) for (const [geo, mn] of parts[mesh] ?? []) { const pm = mn === 'paint' || mn === 'ride', im = new THREE.InstancedMesh(geo, pm ? paintMat(mn, mesh) : (T[mn] ?? T.dark), L.length); if (pm) L.forEach((v, i) => im.setColorAt(i, c.set(mn === 'ride' ? pick(TOPS.tee) : v.col))); im.frustumCulled = false; im.castShadow = hi && !/glass/.test(mn); im.receiveShadow = true; if (/vglass|carglass/.test(mn)) im.renderOrder = 3; group.add(im); V.push([im, L]) }
-  const W = {}; for (const [mesh, L] of Object.entries(types)) for (const v of L) for (const [x, y, z, k] of wheels[mesh] ?? []) (W[k] ??= []).push([v, x, y, z]); const WM = []; for (const [k, L] of Object.entries(W)) for (const [geo, mn] of wheelParts[k]) { const im = new THREE.InstancedMesh(geo, T[mn] ?? T.dark, L.length); im.frustumCulled = false; im.castShadow = hi; im.receiveShadow = true; group.add(im); WM.push([im, L]) }
-  // contact shadows and headlight pools
-  const quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), vs = 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }'
-  const sh = new THREE.InstancedMesh(quad, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6, vertexShader: vs, fragmentShader: 'varying vec2 v; void main(){ vec2 a=1.-smoothstep(vec2(.62,.50),vec2(1.),abs(v)); gl_FragColor=vec4(.0,.0,.004,a.x*a.y*.80); }' }), traffic.v.length)
-  const lt = new THREE.InstancedMesh(quad, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -8, uniforms: { k: T._night }, vertexShader: vs, fragmentShader: 'uniform float k; varying vec2 v; void main(){ float u=v.x*.5+.5; float w=.22+u*.75; float a=smoothstep(w,w*.25,abs(v.y))*smoothstep(0.,.12,u)*pow(1.-u,1.4); gl_FragColor=vec4(vec3(1.,.86,.62)*a*.30*k,1.); }' }), traffic.v.length); for (const m of [sh, lt]) { m.frustumCulled = false; m.renderOrder = 1; group.add(m) }
-  const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), O = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), MV = new Map()
-  return (time) => {
-    for (const v of traffic.v) { const heavy = v.len > 7, idle = v.s < 0.3 && v.kind !== 'rick' && v.kind !== 'easy' ? 0.0022 : 0; O.set(v.x, Math.sin(v.dist * 2.3 + v.ph) * Math.min(1, v.s / 4) * (heavy ? 0.012 : 0.009) + Math.sin(time * 55 + v.ph) * idle, v.z); e.set(Math.sin(v.dist * 1.1 + v.ph) * 0.006 * Math.min(1, v.s / 3) + (v.kind === 'rick' ? Math.sin(v.dist * 1.37) * 0.012 : 0), v.ry, v.a * (heavy ? 0.0045 : 0.007)); q.setFromEuler(e); let m = MV.get(v); if (!m) MV.set(v, (m = new THREE.Matrix4())); m.compose(O, q, S.set(1, 1, 1)) }
-    for (const [im, L] of V) { L.forEach((v, i) => im.setMatrixAt(i, MV.get(v))); im.instanceMatrix.needsUpdate = true }
-    for (const [im, L] of WM) { L.forEach(([v, x, y, z], i) => { e.set(0, 0, -v.dist / y); M2.compose(O.set(x, y, z), q.setFromEuler(e), S.set(1, 1, 1)); im.setMatrixAt(i, M.multiplyMatrices(MV.get(v), M2)) }); im.instanceMatrix.needsUpdate = true }
-    traffic.v.forEach((v, i) => { q.setFromAxisAngle(O.set(0, 1, 0), v.ry); sh.setMatrixAt(i, M.compose(O.set(v.x, 0.02, v.z), q, S.set(v.len * 1.12, 1, v.w * 1.35))); const on = v.kind === 'rick' ? 0.001 : 1, r = v.len / 2 + 4.6; lt.setMatrixAt(i, M.compose(O.set(v.x + Math.cos(v.ry) * r, 0.03, v.z - Math.sin(v.ry) * r), q, S.set(9.2 * on, 1, 5.4 * on))) }); sh.instanceMatrix.needsUpdate = lt.instanceMatrix.needsUpdate = true
   }
 }

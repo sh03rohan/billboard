@@ -11,6 +11,7 @@ import { BACKEND_CONFIGURED } from './lib/env'
 import { Hud } from './ui/Hud'
 import { EditButton } from './ui/EditButton'
 import { SceneLoader } from './ui/SceneLoader'
+import { getDayLook } from './scene/dayCycle'
 import { PaymentReturnBanner } from './ui/PaymentReturnBanner'
 import { FlatBillboard } from './ui/FlatBillboard'
 import { AccessibleBillboard } from './ui/AccessibleBillboard'
@@ -20,7 +21,11 @@ import { lazyRetry } from './lib/lazyRetry'
 import { LoadBoundary, LoadFailed } from './ui/LoadBoundary'
 
 const CityScene = lazyRetry(() => import('./scene/CityScene').then((m) => ({ default: m.CityScene })))
-const DhakaScene = lazyRetry(() => import('./dhaka/DhakaScene').then((m) => ({ default: m.DhakaScene })))
+// models start downloading together with the engine's code, not after it
+const DhakaScene = lazyRetry(() => {
+  void import('./dhaka/load.js').then((m) => m.prefetch()).catch(() => {})
+  return import('./dhaka/DhakaScene').then((m) => ({ default: m.DhakaScene }))
+})
 const EditorPanel = lazyRetry(() => import('./ui/editor/EditorPanel'))
 const SubmissionsPanel = lazyRetry(() => import('./ui/SubmissionsPanel'))
 
@@ -31,6 +36,11 @@ export function ViceboardApp() {
   const presenter = usePresenter(reducedMotion)
   // the realistic Dhaka street, or the lighter classic city where that can't run
   const [dhaka, setDhaka] = useState(() => hasWebGL && wantsDhaka(quality.tier))
+
+  const [poster] = useState(() => {
+    const e = getDayLook().elevation
+    return `/city/poster_${e < -3 ? 'night' : e < 20 ? 'gold' : 'noon'}.webp?v=3`
+  })
 
   const { live, status, connected } = useLiveBillboard()
   const [settings, setSettings] = useState<PublicSettings>(DEFAULT_SETTINGS)
@@ -177,7 +187,7 @@ export function ViceboardApp() {
         }}
       />
 
-      {hasWebGL && <SceneLoader ready={sceneReady} />}
+      {hasWebGL && <SceneLoader ready={sceneReady} poster={dhaka ? poster : undefined} />}
 
       <LoadBoundary fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/75 p-4"><LoadFailed what="The editor" /></div>}>
       <Suspense fallback={null}>
