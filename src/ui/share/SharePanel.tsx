@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { CloseIcon, CopyIcon } from '../icons'
 import { FacebookIcon, InstagramIcon, MessengerIcon, WhatsAppIcon, XIcon } from './brandIcons'
 import { isPhone, shareLinks } from './links'
-import { sharePicture, type PictureKind, type Snapshot } from './sharePicture'
+import { sharePicture, type PictureKind } from './sharePicture'
 
 const tile = 'flex min-h-[4.6rem] flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.05] px-1 py-2.5 text-center text-xs font-bold leading-tight text-white/85 hover:bg-white/10 hover:text-white disabled:opacity-45'
 
@@ -13,9 +14,9 @@ const tile = 'flex min-h-[4.6rem] flex-col items-center justify-center gap-1.5 r
  * those get a ready picture: phones hand it to the app through their own share
  * menu, computers save it.
  */
-export default function SharePanel({ title, snapshot, onClose }: { title: string | null; snapshot: Snapshot | null; onClose: () => void }) {
+export default function SharePanel({ title, wasLive = false, onClose }: { title: string | null; /** the ad has since been replaced */ wasLive?: boolean; onClose: () => void }) {
   const url = `${window.location.origin}/`
-  const text = title ? `“${title}” is live on the KisuMisu billboard right now!` : 'A giant 3D billboard in Dhaka, and anyone can put an ad on it!'
+  const text = title ? (wasLive ? `“${title}” was live on the KisuMisu billboard!` : `“${title}” is live on the KisuMisu billboard right now!`) : 'A giant 3D billboard in Dhaka, and anyone can put an ad on it!'
   const phone = isPhone()
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef)
@@ -24,9 +25,13 @@ export default function SharePanel({ title, snapshot, onClose }: { title: string
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopImmediatePropagation() // may sit on top of another panel: close only this one
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
   // made as soon as the panel opens: a phone's share menu must open inside the tap itself
@@ -36,7 +41,7 @@ export default function SharePanel({ title, snapshot, onClose }: { title: string
     const t = setTimeout(async () => {
       try {
         for (const kind of ['story', 'post'] as const) {
-          const file = await sharePicture(kind, snapshot, url)
+          const file = await sharePicture(kind, url)
           if (gone) return
           const src = URL.createObjectURL(file)
           made.push(src)
@@ -52,7 +57,7 @@ export default function SharePanel({ title, snapshot, onClose }: { title: string
       clearTimeout(t)
       made.forEach((s) => URL.revokeObjectURL(s))
     }
-  }, [snapshot, url])
+  }, [url])
 
   const copy = async (done: string) => {
     try {
@@ -100,8 +105,8 @@ export default function SharePanel({ title, snapshot, onClose }: { title: string
 
   const out = { target: '_blank', rel: 'noopener noreferrer', className: tile }
   const preview = pics.story ?? pics.post
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/60 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={onClose} ref={dialogRef} tabIndex={-1}>
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/60 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={(e) => { e.stopPropagation(); onClose() }} ref={dialogRef} tabIndex={-1}>
       <div className="glass max-h-full w-full max-w-md animate-rise overflow-y-auto rounded-t-3xl p-5 sm:rounded-3xl" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
           <h2 id="share-title" className="font-display text-2xl tracking-wide">Share the billboard</h2>
@@ -135,6 +140,7 @@ export default function SharePanel({ title, snapshot, onClose }: { title: string
           <CopyIcon width={15} height={15} /> Copy link
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

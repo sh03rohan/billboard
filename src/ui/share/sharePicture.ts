@@ -1,6 +1,10 @@
 export type PictureKind = 'story' | 'post'
 export type Snapshot = (width: number, height: number) => HTMLCanvasElement | null
 
+/** Set while the 3D city is on screen, so any share button can take a picture of it. */
+export const citySnapshot: { current: Snapshot | null } = { current: null }
+const takeSnapshot: Snapshot = (w, h) => citySnapshot.current?.(w, h) ?? null
+
 const SIZE: Record<PictureKind, [number, number]> = { story: [1080, 1920], post: [1080, 1350] }
 
 const loadImage = (src: string) =>
@@ -12,14 +16,14 @@ const loadImage = (src: string) =>
   })
 
 /** The billboard as it looks right now, with the site's name and address, sized for a story or a post. */
-export async function sharePicture(kind: PictureKind, snapshot: Snapshot | null, site: string): Promise<File> {
+export async function sharePicture(kind: PictureKind, site: string): Promise<File> {
   const [w, h] = SIZE[kind]
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
   const x = c.getContext('2d')
   if (!x) throw new Error('no canvas')
-  const shot = snapshot?.(w, h)
+  const shot = takeSnapshot(w, h)
   if (shot) x.drawImage(shot, 0, 0)
   else {
     // classic city, 2D view or tracking page: use the ready-made picture

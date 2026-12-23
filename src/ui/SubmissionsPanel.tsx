@@ -68,7 +68,7 @@ export default function SubmissionsPanel({ onClose, onResume }: { onClose: () =>
                 <details className="mt-3">
                   <summary className="cursor-pointer text-xs font-bold text-white/60 hover:text-white">Tracking link for other devices</summary>
                   <div className="mt-2">
-                    <ShareTracking id={s.id} token={s.token} reference={s.reference} compact />
+                    <ShareTracking id={s.id} token={s.token} reference={s.reference} title={s.title} status={ok?.status} compact />
                   </div>
                 </details>
                 <div className="mt-3 flex gap-2">

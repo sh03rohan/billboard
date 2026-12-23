@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS, type PublicSettings } from './lib/types'
 import { BACKEND_CONFIGURED } from './lib/env'
 import { Hud } from './ui/Hud'
 import { EditButton } from './ui/EditButton'
-import type { Snapshot } from './ui/share/sharePicture'
+import { citySnapshot } from './ui/share/sharePicture'
 import { SceneLoader } from './ui/SceneLoader'
 import { getDayLook } from './scene/dayCycle'
 import { PaymentReturnBanner } from './ui/PaymentReturnBanner'
@@ -68,8 +68,6 @@ export function ViceboardApp() {
   const [resumeId, setResumeId] = useState<string | null>(null)
   const [submissionsOpen, setSubmissionsOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
-  const snapshot = useRef<Snapshot | null>(null)
-  const takeSnapshot = useCallback<Snapshot>((w, h) => snapshot.current?.(w, h) ?? null, [])
   const [resetSignal, setResetSignal] = useState(0)
   const [interacted, setInteracted] = useState(false)
   const [sceneReady, setSceneReady] = useState(!hasWebGL)
@@ -122,7 +120,7 @@ export function ViceboardApp() {
               onInteract={() => setInteracted(true)}
               onReady={() => setTimeout(() => setSceneReady(true), 350)}
               onFallback={() => setDhaka(false)}
-              snapshot={snapshot}
+              snapshot={citySnapshot}
             />
           ) : (
             <CityScene
@@ -205,7 +203,7 @@ export function ViceboardApp() {
             onSubmitted={() => setHasSubmissions(true)}
           />
         )}
-        {shareOpen && <SharePanel title={ad?.title ?? null} snapshot={takeSnapshot} onClose={closeShare} />}
+        {shareOpen && <SharePanel title={ad?.title ?? null} onClose={closeShare} />}
         {submissionsOpen && (
           <SubmissionsPanel
             onClose={() => {

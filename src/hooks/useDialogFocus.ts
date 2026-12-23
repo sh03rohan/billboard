@@ -20,6 +20,9 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, initialFocus?
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return
+      // another dialog on top of this one looks after its own focus
+      const top = document.activeElement?.closest('[role=dialog]')
+      if (top && top !== root) return
       const items = visible()
       if (!items.length) {
         e.preventDefault()

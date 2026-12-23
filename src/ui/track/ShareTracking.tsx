@@ -1,10 +1,19 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { lazyRetry } from '../../lib/lazyRetry'
+import type { SubmissionStatus } from '../../lib/types'
+import { LoadBoundary, LoadFailed } from '../LoadBoundary'
 import { trackingUrl, whatsappShareUrl } from '../../lib/tracking'
-import { CopyIcon, ExternalIcon } from '../icons'
+import { CopyIcon, ExternalIcon, ShareIcon } from '../icons'
 
-/** Copy / share the private tracking link of a submission. */
-export function ShareTracking({ id, token, reference, compact = false }: { id: string; token: string; reference: string; compact?: boolean }) {
+const SharePanel = lazyRetry(() => import('../share/SharePanel'))
+
+/**
+ * The private tracking link (copy, or send to yourself), plus public sharing.
+ * "Share" always sends the billboard's public address, never the private link.
+ */
+export function ShareTracking({ id, token, reference, title = null, status, compact = false }: { id: string; token: string; reference: string; title?: string | null; status?: SubmissionStatus['status']; compact?: boolean }) {
   const [copied, setCopied] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const link = trackingUrl(id, token)
   const copy = async () => {
     try {
@@ -41,16 +50,17 @@ export function ShareTracking({ id, token, reference, compact = false }: { id: s
         <a className="btn-ghost !px-3 !py-1.5 text-xs" href={whatsappShareUrl(link, reference)} target="_blank" rel="noopener noreferrer">
           <ExternalIcon width={13} height={13} /> Send to my WhatsApp
         </a>
-        {typeof navigator !== 'undefined' && 'share' in navigator && (
-          <button
-            type="button"
-            className="btn-ghost !px-3 !py-1.5 text-xs"
-            onClick={() => navigator.share({ title: `KisuMisu ad ${reference}`, url: link }).catch(() => {})}
-          >
-            Share…
-          </button>
-        )}
+        <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setSharing(true)}>
+          <ShareIcon width={13} height={13} /> Share
+        </button>
       </div>
+      {sharing && (
+        <LoadBoundary fallback={<LoadFailed what="The share options" />}>
+          <Suspense fallback={null}>
+            <SharePanel title={status === 'published' || status === 'superseded' ? title : null} wasLive={status === 'superseded'} onClose={() => setSharing(false)} />
+          </Suspense>
+        </LoadBoundary>
+      )}
     </div>
   )
 }

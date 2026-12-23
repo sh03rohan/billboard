@@ -142,7 +142,7 @@ export default function TrackPage() {
                 Save to “My submissions” on this device
               </button>
             )}
-            <ShareTracking id={id} token={token} reference={status.reference_code} />
+            <ShareTracking id={id} token={token} reference={status.reference_code} title={status.title} status={status.status} />
           </div>
         )}
 
@@ -152,7 +152,7 @@ export default function TrackPage() {
       </div>
       {sharing && status && (
         <Suspense fallback={null}>
-          <SharePanel title={status.title} snapshot={null} onClose={() => setSharing(false)} />
+          <SharePanel title={status.title} onClose={() => setSharing(false)} />
         </Suspense>
       )}
     </main>
