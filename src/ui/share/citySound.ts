@@ -1,15 +1,25 @@
 import { cityFile } from '../../dhaka/load.js'
 
-/** A few seconds of the Dhaka street (our own synthesised sounds): traffic, bells, horns, a bus going past. */
-export async function citySound(seconds: number, rain: number): Promise<AudioBuffer> {
+type Bank = { sound: AudioBuffer; map: Record<string, [number, number]> }
+let bank_: Promise<Bank> | null = null
+
+export function loadCitySound(): Promise<Bank> {
   const get = async (n: string) => {
     const r = await fetch(cityFile(n))
     if (!r.ok) throw new Error(`${n} ${r.status}`)
     return r
   }
-  const [bytes, map] = await Promise.all([get('sfx.mp3').then((r) => r.arrayBuffer()), get('sfx.json').then((r) => r.json() as Promise<Record<string, [number, number]>>)])
+  return (bank_ ??= Promise.all([get('sfx.mp3').then((r) => r.arrayBuffer()), get('sfx.json').then((r) => r.json())])
+    .then(async ([bytes, map]) => ({ sound: await new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes), map }))
+    .catch((e) => {
+      bank_ = null
+      throw e
+    }))
+}
+
+/** A few seconds of the Dhaka street (our own synthesised sounds): traffic, bells, horns, a bus going past. */
+export async function citySound({ sound: bank, map }: Bank, seconds: number, rain: number): Promise<AudioBuffer> {
   const c = new OfflineAudioContext(2, Math.ceil(seconds * 48000), 48000)
-  const bank = await c.decodeAudioData(bytes)
   const out = c.createGain()
   const level = c.createDynamicsCompressor()
   level.threshold.value = -20

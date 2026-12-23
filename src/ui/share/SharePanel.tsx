@@ -44,6 +44,9 @@ export default function SharePanel({ ad, own = false, wasLive = false, onClose }
   const running = useRef<Promise<unknown> | null>(null)
   const subject = useRef(ad)
   const making = progress !== null
+  const [picsDone, setPicsDone] = useState(false)
+  const [madeFull, setMadeFull] = useState(false)
+  const autoStarted = useRef(false)
 
   useEffect(() => {
     let gone = false
@@ -73,6 +76,7 @@ export default function SharePanel({ ad, own = false, wasLive = false, onClose }
 
   const makeVideo = async (full: boolean) => {
     if (!subject.current) return
+    job.current?.abort()
     const mine = (job.current = new AbortController())
     setNote('')
     setProgress(0)
@@ -80,11 +84,12 @@ export default function SharePanel({ ad, own = false, wasLive = false, onClose }
       const m = await import('./shareVideo')
       await running.current // a cancelled one may still be putting the city back
       if (mine.signal.aborted) return
-      const work = m.makeShareVideo(subject.current, { site: url, full, light: detectTier() === 'low', preview: canvas.current, onProgress: (v) => !mine.signal.aborted && setProgress(v), signal: mine.signal })
+      const work = m.makeShareVideo(subject.current, { site: url, full, light: isPhone() || detectTier() === 'low', preview: canvas.current, onProgress: (v) => !mine.signal.aborted && setProgress(v), signal: mine.signal })
       running.current = work.catch(() => {})
       const v = await work
       if (mine.signal.aborted) return
       setVideo({ ...v, src: URL.createObjectURL(v.file) })
+      setMadeFull(full)
       setUseVideo(true)
       setNote('Your video is ready. Pick where to share it.')
     } catch (e) {
@@ -100,6 +105,13 @@ export default function SharePanel({ ad, own = false, wasLive = false, onClose }
     setProgress(null)
     setNote('Video cancelled.')
   }
+  // a head start: by the time someone picks an app, much of the video is done
+  useEffect(() => {
+    if (!picsDone || !canVideo || autoStarted.current) return
+    autoStarted.current = true
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return
+    void makeVideo(false)
+  }, [picsDone, canVideo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -135,6 +147,7 @@ export default function SharePanel({ ad, own = false, wasLive = false, onClose }
         if (!gone) setFailed(true)
       } finally {
         film?.dispose()
+        if (!gone) setPicsDone(true)
       }
     }, 120)
     return () => {
@@ -207,7 +220,7 @@ export default function SharePanel({ ad, own = false, wasLive = false, onClose }
   const out = { target: '_blank', rel: 'noopener noreferrer', className: tile }
   const preview = pics.story ?? pics.post
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/60 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={(e) => { e.stopPropagation(); if (!making) onClose() }} ref={dialogRef} tabIndex={-1}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/60 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={(e) => { e.stopPropagation(); onClose() }} ref={dialogRef} tabIndex={-1}>
       <div className="glass max-h-full w-full max-w-md animate-rise overflow-y-auto rounded-t-3xl p-5 sm:rounded-3xl" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
           <h2 id="share-title" className="font-display text-2xl tracking-wide">Share the billboard</h2>
@@ -248,11 +261,11 @@ export default function SharePanel({ ad, own = false, wasLive = false, onClose }
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progress ?? 0) * 100)} aria-label="Video progress">
                   <div className="h-full rounded-full bg-ember-400" style={{ width: `${(progress ?? 0) * 100}%` }} />
                 </div>
-                <p className="mt-2 text-xs text-white/60">Keep this page open until it is done.</p>
+                <p className="mt-2 text-xs text-white/60">Keep this page open until it is done. The picture can be shared already.</p>
               </div>
             ) : (
               <div className="flex gap-2">
-                <button type="button" className="btn-primary flex-1 !px-3" onClick={() => void makeVideo(adSeconds <= 22)}>
+                <button type="button" className="btn-primary flex-1 !px-3" onClick={() => void makeVideo(false)}>
                   {adSeconds > 22 ? 'Make a short video' : title ? 'Make a video of this ad' : 'Make a video'}
                 </button>
                 {adSeconds > 22 && (
@@ -279,15 +292,15 @@ export default function SharePanel({ ad, own = false, wasLive = false, onClose }
             <canvas ref={canvas} width={270} height={480} className={`absolute inset-0 h-full w-full ${making && progress ? '' : 'hidden'}`} />
           </div>
           <div className="grid flex-1 grid-cols-1 gap-2">
-            <button type="button" className={tile} disabled={making || !(video ?? pics.story)} onClick={() => picture('story', 'Instagram')}><InstagramIcon /> Instagram story</button>
-            <button type="button" className={tile} disabled={making || !(video ?? pics.post)} onClick={() => picture('post', 'Instagram')}><InstagramIcon /> {useVideo ? 'Instagram post or reel' : 'Instagram post'}</button>
-            <button type="button" className={tile} disabled={making || !(video ?? pics.story)} onClick={() => picture('story', 'Facebook')}><FacebookIcon /> Facebook story</button>
+            <button type="button" className={tile} disabled={!(useVideo ? video : pics.story)} onClick={() => picture('story', 'Instagram')}><InstagramIcon /> Instagram story</button>
+            <button type="button" className={tile} disabled={!(useVideo ? video : pics.post)} onClick={() => picture('post', 'Instagram')}><InstagramIcon /> {useVideo ? 'Instagram post or reel' : 'Instagram post'}</button>
+            <button type="button" className={tile} disabled={!(useVideo ? video : pics.story)} onClick={() => picture('story', 'Facebook')}><FacebookIcon /> Facebook story</button>
           </div>
         </div>
         <div className="mt-2 flex gap-2">
-          <button type="button" className="btn-ghost flex-1 !py-2 text-xs" disabled={making || !(video ?? pics.story)} onClick={save}>{useVideo ? 'Save video' : 'Save picture'}</button>
-          {video && !making && <button type="button" className="btn-ghost flex-1 !py-2 text-xs" onClick={() => { setVideo(null); setUseVideo(false); setNote('') }}>Make another</button>}
-          {canMenu && <button type="button" className="btn-ghost flex-1 !py-2 text-xs" disabled={making} onClick={more}>More apps</button>}
+          <button type="button" className="btn-ghost flex-1 !py-2 text-xs" disabled={!(useVideo ? video : pics.story)} onClick={save}>{useVideo ? 'Save video' : 'Save picture'}</button>
+          {video && !making && !madeFull && adSeconds > 22 && <button type="button" className="btn-ghost flex-1 !py-2 text-xs" onClick={() => { setVideo(null); setUseVideo(false); void makeVideo(true) }}>Full ad ({Math.round(adSeconds)} s)</button>}
+          {canMenu && <button type="button" className="btn-ghost flex-1 !py-2 text-xs" onClick={more}>More apps</button>}
         </div>
 
         <p className="mt-3 min-h-[2.5rem] text-sm text-ember-300" role="status">{note}</p>

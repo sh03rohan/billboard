@@ -20,12 +20,12 @@ export class AdFilm extends BillboardPresenter {
   private input: Input | null = null
   private sink: CanvasSink | null = null
   private reader: AsyncGenerator<WrappedCanvas | null> | null = null
-  private screen = document.createElement('canvas')
   private screenTexture: THREE.CanvasTexture | null = null
   private image: THREE.Texture | null = null
   private clip = 0
   private clipFrom = 0
   private at = -1
+  private painted = ''
 
   async load(ad: BillboardContent, maxClip = SHORT_CLIP) {
     this.content = ad
@@ -45,11 +45,13 @@ export class AdFilm extends BillboardPresenter {
       this.input = new Input({ formats: ALL_FORMATS, source: new BlobSource(await r.blob()) })
       const track = await this.input.getPrimaryVideoTrack()
       if (!track || !(await track.canDecode())) throw new Error('this browser cannot read the ad video')
-      this.clip = Math.min(maxClip, await this.input.computeDuration())
-      this.screen.width = Math.min(1280, track.displayWidth)
-      this.screen.height = Math.round((this.screen.width * track.displayHeight) / track.displayWidth)
-      this.sink = new CanvasSink(track, { width: this.screen.width, height: this.screen.height, fit: 'fill', poolSize: 3 })
-      this.screenTexture = new THREE.CanvasTexture(this.screen)
+      const whole = await this.input.computeDuration()
+      this.clip = whole <= maxClip + 2 ? whole : maxClip // no point in cutting off the last moment
+      // the billboard is at most about this wide in the video
+      const width = Math.min(960, track.displayWidth)
+      const height = Math.round((width * track.displayHeight) / track.displayWidth)
+      this.sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 3 })
+      this.screenTexture = new THREE.CanvasTexture(Object.assign(document.createElement('canvas'), { width, height }))
       this.screenTexture.colorSpace = THREE.SRGBColorSpace
       this.screenTexture.generateMipmaps = false
       this.screenTexture.minFilter = THREE.LinearFilter
@@ -85,7 +87,7 @@ export class AdFilm extends BillboardPresenter {
     if (this.sink && t !== this.at) {
       const next = this.reader ? (await this.reader.next()).value : await this.sink.getCanvas(this.mediaTime(t))
       if (next) {
-        this.screen.getContext('2d')!.drawImage(next.canvas, 0, 0)
+        this.screenTexture!.image = next.canvas as HTMLCanvasElement
         this.screenTexture!.needsUpdate = true
       }
     }
@@ -94,8 +96,13 @@ export class AdFilm extends BillboardPresenter {
     this.tl?.time(Math.min(t, this.tl.duration()), false)
     this.syncFields()
     this.uniforms.uTime.value = t
-    this.overlay.paint(this.anim)
-    this.overlayTexture.needsUpdate = true
+    // drawing and uploading the text is slow on phones: only while it moves
+    const now = JSON.stringify(this.anim, (k, v) => (k === '_gsap' ? undefined : v))
+    if (now !== this.painted) {
+      this.painted = now
+      this.overlay.paint(this.anim)
+      this.overlayTexture.needsUpdate = true
+    }
   }
 
   /** A good moment for a still picture. */

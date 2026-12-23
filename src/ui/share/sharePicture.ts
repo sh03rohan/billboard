@@ -5,7 +5,7 @@ import { drawBrand } from './brand'
 export type PictureKind = 'story' | 'post'
 
 /** Set while the 3D city is on screen, so any share button can take pictures and videos of it. */
-export const cityCamera: { current: Pick<CityApi, 'snapshot' | 'film'> | null } = { current: null }
+export const cityCamera: { current: Pick<CityApi, 'snapshot' | 'film' | 'full'> | null } = { current: null }
 
 const SIZE: Record<PictureKind, [number, number]> = { story: [1080, 1920], post: [1080, 1350] }
 

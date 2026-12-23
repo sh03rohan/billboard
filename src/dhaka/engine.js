@@ -192,17 +192,17 @@ export function createCity(o) {
   /** Renders the city frame by frame for a video, at its own pace: slow devices take longer but the result is just as smooth. */
   function film(w, h, led) {
     if (!full || dead || filming) return null
-    const p = camera.position.clone(), q = camera.quaternion.clone(), f = camera.fov, own = screen.material, seat = ride
-    run(false); filming = true; sfx.hush = true; ride = null; screen.material = createLedMaterial(led); renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.autoClear = false; G.uFlash.value = 0; G.uExp.value = baseExp; let ms = performance.now(); const began = serverNow(), ms0 = ms
+    const p = camera.position.clone(), q = camera.quaternion.clone(), f = camera.fov, own = screen.material, seat = ride, sharp = turn
+    run(false); filming = true; sfx.hush = true; ride = null; screen.material = createLedMaterial(led); renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.autoClear = false; G.uFlash.value = 0; G.uExp.value = baseExp; turn = 1; rest = 0; dirty = true; let ms = performance.now(); const began = serverNow(), ms0 = ms
     return {
       frame(dt, pose) {
         if (dead) throw new Error('the city was closed')
         ms += dt * 1000; camera.aspect = w / h; put({ az: pose.az * D, po: pose.po * D, d: pose.d, f: pose.f }); camera.updateMatrixWorld()
         const tm = o.timer.current; if (tp.update(tm?.updatedAt ?? null, began + ms - ms0, { connected: tm?.connected ?? false })) tTex.needsUpdate = true
-        simulate(dt, ms); rain.step(dt, camera.position); renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera); renderer.render(dyn, camera); return cv
+        simulate(dt, ms); rain.step(dt, camera.position); draw(); return cv // once the camera stands still only the screen, traffic and people are drawn again
       },
       get rain() { return look?.rain ?? 0 },
-      end() { if (dead || !filming) return; filming = false; sfx.hush = false; ride = seat; screen.material.dispose(); screen.material = own; camera.position.copy(p); camera.quaternion.copy(q); camera.fov = f; renderer.setPixelRatio(ratio); size(); dirty = true; rest = 0; draw(); run(!paused) },
+      end() { if (dead || !filming) return; filming = false; sfx.hush = false; ride = seat; turn = sharp; screen.material.dispose(); screen.material = own; camera.position.copy(p); camera.quaternion.copy(q); camera.fov = f; renderer.setPixelRatio(ratio); size(); dirty = true; rest = 0; draw(); run(!paused) },
     }
   }
   const api = { sfx, film, snapshot, loaded: false, full: false, setPaused(p) { paused = p; if (api.loaded) run(!p); sfx.hidden(p || document.hidden) }, setView, get view() { return view },

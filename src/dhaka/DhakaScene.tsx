@@ -23,7 +23,7 @@ export interface DhakaSceneProps {
   /** the device can't run it: show the classic city */
   onFallback: () => void
   /** filled while the city is mounted: pictures and videos for sharing */
-  camera?: { current: Pick<CityApi, 'snapshot' | 'film'> | null }
+  camera?: { current: Pick<CityApi, 'snapshot' | 'film' | 'full'> | null }
 }
 
 /** Mounts the realistic Dhaka street and its two small controls (view, sound). */
