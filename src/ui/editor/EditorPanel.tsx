@@ -27,6 +27,13 @@ import { ReviewNotice } from './ReviewNotice'
 import type { TurnstileInstance } from '@marsidev/react-turnstile'
 import { releaseMedia, type ProbedMedia } from './mediaProbe'
 
+/**
+ * The optional "Email me updates" field. Hidden until a sending domain is
+ * verified in Resend (until then Resend only delivers to the account owner).
+ * Turn on with the Vercel env var VITE_EMAIL_UPDATES=on.
+ */
+const EMAIL_UPDATES = import.meta.env.VITE_EMAIL_UPDATES === 'on'
+
 type Step = 'compose' | 'uploading' | 'payment' | 'submitted' | 'live' | 'resuming'
 
 interface FormState {
@@ -385,26 +392,28 @@ export default function EditorPanel({
                   </div>
                 </fieldset>
 
-                <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-3">
-                  <label className="label" htmlFor="ad-notify">Email me updates (optional)</label>
-                  <input
-                    id="ad-notify"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    className="field"
-                    placeholder="you@example.com"
-                    value={form.notifyEmail}
-                    maxLength={254}
-                    onChange={(e) => set('notifyEmail', e.target.value)}
-                    aria-invalid={!!errors.notify_email}
-                    aria-describedby="ad-notify-help"
-                  />
-                  {errors.notify_email && <p className="mt-1 text-xs text-rose-300">{errors.notify_email}</p>}
-                  <p id="ad-notify-help" className="mt-1 text-xs text-white/40">
-                    Private — never shown on the billboard. We email you your tracking link and when your payment is checked and your ad goes live. Only about this ad.
-                  </p>
-                </div>
+                {EMAIL_UPDATES && (
+                  <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-3">
+                    <label className="label" htmlFor="ad-notify">Email me updates (optional)</label>
+                    <input
+                      id="ad-notify"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      className="field"
+                      placeholder="you@example.com"
+                      value={form.notifyEmail}
+                      maxLength={254}
+                      onChange={(e) => set('notifyEmail', e.target.value)}
+                      aria-invalid={!!errors.notify_email}
+                      aria-describedby="ad-notify-help"
+                    />
+                    {errors.notify_email && <p className="mt-1 text-xs text-rose-300">{errors.notify_email}</p>}
+                    <p id="ad-notify-help" className="mt-1 text-xs text-white/40">
+                      Private — never shown on the billboard. We email you your tracking link and when your payment is checked and your ad goes live. Only about this ad.
+                    </p>
+                  </div>
+                )}
 
                 {submitError && (
                   <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm text-rose-200" role="alert">
