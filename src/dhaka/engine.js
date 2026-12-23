@@ -122,22 +122,24 @@ export function createCity(o) {
     if (sfx.on) { camera.getWorldDirection(dirV); sfx.frame(cam, dirV, traffic.v, dt, look?.rain ?? 0, 0.3 / (1 + Math.max(0, cam.y - 2) * 0.09)) }
   }
   // ---------------------------------------------------------------- frame loop with automatic quality
-  let last = 0, frames = 0, fpsT = 0, running = false, flashAt = 6, flash = 0, low = 0, high = 0, ratio = PR, cap = PR, nextRatio = 0, turned = 0, lite = 0, full = false, warm = 0
+  let last = 0, frames = 0, fpsT = 0, running = false, flashAt = 6, flash = 0, low = 0, high = 0, ratio = PR, cap = PR, nextRatio = 0, turned = 0, turn = 1, slowTurn = 0, lite = 0, full = false, warm = 0
   let tuning = true
   function tune(f, turning) { // twice a second, with the frame rate and whether the camera was moving
     if (!tuning) return; if (warm < 4) { warm++; return }
-    if (turning) { const floor = f < 20 ? 0.6 : 0.8; if (f < 45 && turn > 0.5) turn = Math.max(0.5, turn * (f < 25 ? 0.66 : 0.82)); else if (f < 30 && ratio > floor) nextRatio = Math.max(floor, ratio * 0.85); if (f < 40) quick() } else {
+    if (turning) { // never visibly soft: about one picture dot per screen dot at least, and back up as soon as there is room
+      const least = f < 20 ? 0.65 : Math.min(1, Math.max(0.8, 0.95 / ratio)); if (f < 40) { if (++slowTurn >= 2) { slowTurn = 0; turn = Math.max(least, turn * 0.88); quick() } } else { slowTurn = 0; turn = Math.max(turn, least); if (f > 52) turn = Math.min(1, turn * 1.08) }
+    } else {
       if (f < 48) { low++; high = 0 } else { low = 0; high = f > 56 ? high + 1 : 0 }
       if (low >= 3) { low = 0; quick(); const min = f < 20 ? 0.6 : 0.8; if (ratio > min) { nextRatio = Math.max(min, ratio * (f < 30 ? 0.75 : 0.87)); cap = nextRatio * 1.05 } } if (high > 14 && ratio < cap - 0.02) { high = 0; nextRatio = Math.min(cap, ratio * 1.1) }
     }
   }
   function quick() { if (lite) return; lite = 1; G.uBump.value = 0; M.g.fragmentShader = M.g.fragmentShader.replace('dist>85.', 'dist>35.').replace('dist>40.', 'dist>30.'); M.g.needsUpdate = true; dirty = true }
-  const lastM = new THREE.Matrix4(); let rest = 0, turn = 1, turnRT = null
+  const lastM = new THREE.Matrix4(); let rest = 0, turnRT = null
   function draw() {
     camera.updateMatrixWorld(); let moving = false; for (let i = 0; i < 16; i++) if (Math.abs(lastM.elements[i] - camera.matrixWorld.elements[i]) > 2e-5) { moving = true; break } lastM.copy(camera.matrixWorld); rest = moving ? 0 : rest + 1; renderer.autoClear = false
     if (rest < 2) {
       dirty = true; if (turn >= 1) { renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera); renderer.render(dyn, camera); return } // moving: straight to the screen
-      const w = Math.round(cv.width * turn), h = Math.round(cv.height * turn); if (!turnRT || turnRT.width !== w || turnRT.height !== h) { turnRT?.dispose(); turnRT = new THREE.WebGLRenderTarget(w, h, { samples: 2, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }) }
+      const w = Math.round(cv.width * turn), h = Math.round(cv.height * turn); if (!turnRT || turnRT.width !== w || turnRT.height !== h) { turnRT?.dispose(); turnRT = new THREE.WebGLRenderTarget(w, h, { samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }) }
       renderer.setRenderTarget(turnRT); renderer.clear(); renderer.render(scene, camera); const u = keep.material.uniforms; u.tC.value = turnRT.texture; u.tD.value = turnRT.depthTexture; renderer.setRenderTarget(null); renderer.clear(); renderer.render(keepScene, camera); renderer.render(dyn, camera); u.tC.value = still?.texture ?? null; u.tD.value = still?.depthTexture ?? null; return
     }
     const w = cv.width, h = cv.height; if (!still || still.width !== w || still.height !== h) { still?.dispose(); still = new THREE.WebGLRenderTarget(w, h, { samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); keep.material.uniforms.tC.value = still.texture; keep.material.uniforms.tD.value = still.depthTexture; dirty = true }
@@ -178,6 +180,6 @@ export function createCity(o) {
   }
   const api = { sfx, loaded: false, full: false, setPaused(p) { paused = p; if (api.loaded) run(!p); sfx.hidden(p || document.hidden) }, setView, get view() { return view },
     dispose() { dead = true; renderer.setAnimationLoop(null); sfx.stop(); unsub?.(); ro.disconnect(); for (const e of ['pointerup', 'touchend', 'keydown']) removeEventListener(e, poke); document.removeEventListener('visibilitychange', vis); controls.dispose(); for (const s of [scene, dyn]) s.traverse((m) => m.geometry?.dispose()); still?.dispose(); turnRT?.dispose(); cubeA.dispose(); cubeB.dispose(); shRT.dispose(); renderer.dispose(); renderer.forceContextLoss(); cv.remove() },
-    debug: { dyn, draw, get dirty() { return dirty }, set dirty(v) { dirty = v }, scene, camera, controls, renderer, G, step: simulate, frame, applyLook, get traffic() { return traffic }, get ratio() { return [+ratio.toFixed(2), +turn.toFixed(2), lite] }, set turn(v) { turn = v }, tuneOff() { tuning = false } } }
+    debug: { dyn, draw, get dirty() { return dirty }, set dirty(v) { dirty = v }, scene, camera, controls, renderer, G, step: simulate, frame, applyLook, get traffic() { return traffic }, get ratio() { return [+ratio.toFixed(2), +turn.toFixed(2), lite] }, set turn(v) { turn = v }, tune: (f, t) => tune(f, t), tuneOff() { tuning = false } } }
   boot().catch((e) => { if (!dead) { console.error(e); if (!api.loaded) o.onError?.(e) } }); return api
 }
