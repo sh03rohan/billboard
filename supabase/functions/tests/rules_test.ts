@@ -59,3 +59,10 @@ Deno.test('bKash: only a completed 20 BDT sale counts as paid', () => {
   assert(!isCompletedSale({ ...ok, trxID: undefined }, 'INV1'))
   assert(!isCompletedSale({ ...ok, merchantInvoiceNumber: 'OTHER' }, 'INV1'))
 })
+
+Deno.test('content: info position defaults to after and only accepts before/after', () => {
+  const base = { title: 'Hello' }
+  assertEquals(validateContent(base).value.info_position, 'after')
+  assertEquals(validateContent({ ...base, info_position: 'before' }).value.info_position, 'before')
+  assertEquals(validateContent({ ...base, info_position: 'sideways' as never }).value.info_position, 'after')
+})

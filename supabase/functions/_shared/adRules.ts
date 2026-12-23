@@ -33,7 +33,11 @@ export interface AdContentInput {
   website_url: string
   contact_info: string
   info_display_seconds: number
+  /** Video ads: show the text after the video (default) or before it. */
+  info_position?: InfoPosition
 }
+
+export type InfoPosition = 'after' | 'before'
 
 export interface MediaInput {
   mime: string
@@ -144,7 +148,16 @@ export function validateContent(input: Partial<AdContentInput>, defaultInfoSecon
   info = Math.min(LIMITS.infoSecondsMax, Math.max(LIMITS.infoSecondsMin, info))
 
   return {
-    value: { title, description, custom_fields, cta_text, website_url, contact_info, info_display_seconds: info },
+    value: {
+      title,
+      description,
+      custom_fields,
+      cta_text,
+      website_url,
+      contact_info,
+      info_display_seconds: info,
+      info_position: input.info_position === 'before' ? 'before' : 'after',
+    },
     errors,
   }
 }

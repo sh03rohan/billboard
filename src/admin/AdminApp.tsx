@@ -409,7 +409,7 @@ function AdCard({
           {ad.media_duration_s ? ` · ${Number(ad.media_duration_s).toFixed(1)}s` : ''}
           {ad.media_kbps ? ` · ${(ad.media_kbps / 1000).toFixed(1)} Mbit/s` : ''}
           {ad.media_codec ? ` · ${ad.media_codec}` : ''}
-          {ad.media_optimized ? ' · optimised in browser' : ''} · info {ad.info_display_seconds}s
+          {ad.media_optimized ? ' · optimised in browser' : ''} · info {ad.info_display_seconds}s{ad.media_type === 'video' ? (ad.info_position === 'before' ? ' · text first' : ' · video first') : ''}
         </p>
         {payments.map((p) => (
           <p key={p.id} className="text-xs text-white/60">

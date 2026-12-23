@@ -119,10 +119,12 @@ const fragmentShader = /* glsl */ `
     col *= 1.0 - smoothstep(0.0, 0.6, uSwitch) * 0.97;
     col += vec3(1.0, 0.55, 0.2) * (1.0 - band) * step(0.01, uSwitch) * step(uSwitch, 0.99) * 1.5;
 
-    // glass sheen: faint view-dependent reflection
+    // glass sheen: a very faint, neutral view-dependent reflection. It used to be
+    // strong and purple, which lifted dark video toward lilac at the screen's
+    // curved edges and made dark ads look faded; LED panels are matte.
     vec3 V = normalize(cameraPosition - vPosW);
-    float fres = pow(1.0 - max(dot(normalize(vNormalW), V), 0.0), 4.0);
-    col += vec3(0.55, 0.35, 0.6) * fres * 0.18;
+    float fres = pow(1.0 - max(dot(normalize(vNormalW), V), 0.0), 5.0);
+    col += vec3(0.5, 0.5, 0.55) * fres * 0.02;
 
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>

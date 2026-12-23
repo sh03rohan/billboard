@@ -13,7 +13,15 @@ export function PhaseTimeline({ presenter, infoSeconds }: { presenter: Billboard
   }, [presenter])
 
   const video = snap.kind === 'video'
-  const steps = video
+  const textFirst = presenter.currentContent?.info_position === 'before'
+  const steps = video && textFirst
+    ? [
+        { key: 'reveal', label: 'Reveals your info first' },
+        { key: 'hold', label: `Info holds ${infoSeconds}s` },
+        { key: 'outro', label: 'Info clears, video starts' },
+        { key: 'video', label: 'Video plays, then info again' },
+      ]
+    : video
     ? [
         { key: 'video', label: 'Video plays full screen' },
         { key: 'reveal', label: 'Dims and reveals your info' },

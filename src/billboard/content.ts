@@ -34,6 +34,7 @@ export function adToContent(ad: BillboardAd): BillboardContent {
     website_url: ad.website_url,
     contact_info: ad.contact_info,
     info_display_seconds: ad.info_display_seconds || 6,
+    info_position: ad.info_position === 'before' ? 'before' : 'after',
     media: ad.media_url ? { type: ad.media_type, url: ad.media_url, posterUrl: ad.poster_url } : null,
   }
 }

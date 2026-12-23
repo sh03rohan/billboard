@@ -16,6 +16,8 @@ export interface BillboardAd {
   website_url: string | null
   contact_info: string | null
   info_display_seconds: number
+  /** Video ads: text shown after the video (default) or before it. */
+  info_position?: 'after' | 'before'
   published_at?: string | null
 }
 

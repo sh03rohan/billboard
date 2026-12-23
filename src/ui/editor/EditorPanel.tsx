@@ -44,6 +44,7 @@ interface FormState {
   website: string
   contact: string
   infoSeconds: number
+  infoPosition: 'after' | 'before'
   notifyEmail: string
 }
 
@@ -79,6 +80,7 @@ export default function EditorPanel({
     website: '',
     contact: '',
     infoSeconds: settings.default_info_seconds,
+    infoPosition: 'after',
     notifyEmail: '',
   })
   const [media, setMedia] = useState<ProbedMedia | null>(null)
@@ -108,7 +110,8 @@ export default function EditorPanel({
   // ---- live preview --------------------------------------------------------
   const content: BillboardContent = useMemo(
     () => ({
-      key: media ? `preview:${media.url}` : 'preview:none',
+      // the order is part of the key, so switching it replays the preview from the start
+      key: media ? `preview:${media.url}:${form.infoPosition}` : 'preview:none',
       title: form.title.trim() || 'Your headline here',
       description: form.description.trim() || (media ? '' : 'Describe your offer in a sentence or two. This text reveals with a cinematic animation.'),
       custom_fields: form.fields
@@ -119,6 +122,7 @@ export default function EditorPanel({
       website_url: isValidHttpUrl(normalizeUrl(form.website)) ? normalizeUrl(form.website) : null,
       contact_info: form.contact.trim() || null,
       info_display_seconds: form.infoSeconds,
+      info_position: form.infoPosition,
       media: media ? { type: media.kind, url: media.url, posterUrl: media.posterUrl } : null,
     }),
     [form, media],
@@ -165,6 +169,7 @@ export default function EditorPanel({
         website_url: form.website,
         contact_info: form.contact,
         info_display_seconds: form.infoSeconds,
+        info_position: form.infoPosition,
       },
       settings.default_info_seconds,
     )
@@ -390,6 +395,31 @@ export default function EditorPanel({
                     />
                     <p className="mt-1 text-xs text-white/40">How long the title, details and CTA stay on screen after each video loop or image reveal.</p>
                   </div>
+
+                  {media?.kind === 'video' && (
+                    <div role="radiogroup" aria-labelledby="ad-order-label">
+                      <p id="ad-order-label" className="label">When to show the text</p>
+                      <div className="mt-1 grid grid-cols-2 gap-2">
+                        {([
+                          ['after', 'Video first', 'Video plays, then the title, details and button.'],
+                          ['before', 'Text first', 'Title, details and button first, then the video.'],
+                        ] as const).map(([v, label, help]) => (
+                          <button
+                            key={v}
+                            type="button"
+                            role="radio"
+                            aria-checked={form.infoPosition === v}
+                            onClick={() => set('infoPosition', v)}
+                            className={`rounded-xl border px-3 py-2.5 text-left transition ${form.infoPosition === v ? 'border-ember-400/70 bg-ember-400/10 text-white' : 'border-white/10 text-white/60 hover:border-white/25'}`}
+                          >
+                            <span className="block text-sm font-bold">{label}</span>
+                            <span className="mt-0.5 block text-xs text-white/45">{help}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-xs text-white/40">After that the billboard keeps looping: video, text, video, text…</p>
+                    </div>
+                  )}
                 </fieldset>
 
                 {EMAIL_UPDATES && (

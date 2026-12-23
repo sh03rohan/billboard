@@ -53,6 +53,8 @@ export interface BillboardContent {
   website_url: string | null
   contact_info: string | null
   info_display_seconds: number
+  /** Video ads: reveal the text after the video (default) or before it. */
+  info_position?: 'after' | 'before'
   media: BillboardMedia | null
   /** System "available" screen shown when no advertisement is live. */
   house?: boolean

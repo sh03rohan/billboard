@@ -321,9 +321,53 @@ export class BillboardPresenter {
     this.fadeSwitchIn()
     video.addEventListener('ended', this.onVideoEnded)
     video.addEventListener('error', this.onVideoError)
-    this.phase = 'video'
     this.startedAt = this.clock
+    if (next.info_position === 'before') {
+      // Text first: hold the first frame behind the information screen, then play.
+      texture.needsUpdate = true
+      this.startInfoFirst(video)
+      return
+    }
+    this.phase = 'video'
     this.play(video)
+    this.emit()
+  }
+
+  /**
+   * "Text first" video ads: reveal the information over the paused first frame,
+   * hold it, then start the video as the text clears. From then on the cycle
+   * is the usual video → information → video.
+   */
+  private startInfoFirst(video: HTMLVideoElement) {
+    this.stopCycle()
+    this.revealStarted = true
+    this.phase = 'reveal'
+    const hold = this.content?.info_display_seconds ?? 6
+    const tl = this.buildReveal(gsap.timeline(), 1)
+    tl.call(() => {
+      this.phase = 'hold'
+      this.emit()
+    }, undefined, '>')
+    tl.to({}, { duration: hold })
+    tl.call(() => {
+      this.phase = 'outro'
+      // from here the normal end-of-video reveal must be able to start, even
+      // on a device slow enough that the video ends before this outro does
+      this.revealStarted = false
+      this.play(video)
+      this.emit()
+    })
+    this.buildOutro(tl, '>')
+    tl.call(
+      () => {
+        if (this.phase !== 'outro') return
+        this.phase = 'video'
+        this.emit()
+      },
+      undefined,
+      '>',
+    )
+    this.timeline = tl
     this.emit()
   }
 
@@ -507,7 +551,7 @@ export class BillboardPresenter {
     this.uniforms.uTime.value = this.clock
 
     const m = this.media
-    if (m?.kind === 'video' && m.video && this.phase === 'video') {
+    if (m?.kind === 'video' && m.video && (this.phase === 'video' || (this.phase === 'outro' && !this.revealStarted))) {
       const v = m.video
       if (Number.isFinite(v.duration) && v.duration > 0 && v.currentTime >= v.duration * REVEAL_AT) {
         this.startVideoReveal()
