@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { LiveStatus } from '../hooks/useLiveBillboard'
-import { ListIcon, RecenterIcon } from './icons'
+import { ListIcon, MessageIcon, RecenterIcon } from './icons'
 import { CityClock } from './CityClock'
 
 export function Hud({
@@ -10,6 +10,7 @@ export function Hud({
   onRecenter,
   hasSubmissions,
   onOpenSubmissions,
+  onOpenWall,
   hidden,
   webgl,
   cityControls = false,
@@ -20,6 +21,7 @@ export function Hud({
   onRecenter: () => void
   hasSubmissions: boolean
   onOpenSubmissions: () => void
+  onOpenWall: () => void
   hidden: boolean
   webgl: boolean
   /** the Dhaka city shows its own buttons bottom-left: keep the touch hint above them */
@@ -64,16 +66,20 @@ export function Hud({
 
       {/* status + submissions */}
       <div
-        className="pointer-events-auto absolute right-0 top-0 flex items-center gap-2 p-4 sm:p-6"
+        className="pointer-events-auto absolute right-0 top-0 flex items-center gap-1.5 p-4 pr-3 sm:gap-2 sm:p-6"
         style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}
       >
         {hasSubmissions && (
-          <button onClick={onOpenSubmissions} className="glass flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold text-white/85 hover:text-white">
+          <button onClick={onOpenSubmissions} aria-label="My submissions" className="glass flex items-center gap-2 rounded-full px-3 sm:px-3.5 py-2 text-xs font-bold text-white/85 hover:text-white">
             <ListIcon width={14} height={14} /> <span className="hidden sm:inline">My submissions</span>
           </button>
         )}
+        {/* phones: on its own line, the first row is full */}
+        <button onClick={onOpenWall} aria-label="Message Wall" title="Message Wall" className="glass absolute right-3 top-[calc(100%-0.5rem)] flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold text-white/85 hover:text-white sm:static">
+          <MessageIcon width={16} height={16} /> <span className="sm:hidden lg:inline">Message Wall</span>
+        </button>
         {webgl && <CityClock />}
-        <div className="glass flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.7rem] font-extrabold uppercase tracking-[0.18em] text-white/80" role="status">
+        <div className="glass flex items-center gap-2 rounded-full px-3 py-2 text-[0.7rem] sm:px-3.5 font-extrabold uppercase tracking-[0.18em] text-white/80" role="status">
           <span className={`h-2 w-2 rounded-full ${dot} ${status === 'live' && connected ? 'animate-pulse' : ''}`} />
           {statusLabel}
         </div>

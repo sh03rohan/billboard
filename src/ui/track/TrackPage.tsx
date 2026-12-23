@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, fetchSubmissionStatus, finalizeSubmission, loadStoredSubmissions, storeSubmission, type PaymentInstructions } from '../../lib/api'
+import { useFeedbackPrompt } from '../../hooks/useFeedbackPrompt'
+import { wasRecentlyPublished } from '../../lib/feedback'
+import { lazyRetry } from '../../lib/lazyRetry'
+import { LoadBoundary } from '../LoadBoundary'
 import { BACKEND_CONFIGURED } from '../../lib/env'
 import { readTrackingToken } from '../../lib/tracking'
 import type { SubmissionStatus } from '../../lib/types'
@@ -8,6 +12,8 @@ import { PaymentStep } from '../editor/PaymentStep'
 import { STATUS_LABELS } from '../statusLabels'
 import { CATEGORY_LABELS, FIELD_LABELS, type ScreenCategory } from '../../../supabase/functions/_shared/contentRules.ts'
 import { ownAd, ShareTracking } from './ShareTracking'
+
+const FeedbackPopup = lazyRetry(() => import('../feedback/FeedbackPopup'))
 
 const EXPLAIN: Record<string, string> = {
   awaiting_media: 'The upload was not finished. Please create the ad again from the billboard.',
@@ -32,6 +38,10 @@ export default function TrackPage() {
   // videos are filmed in the 3D city, so sharing an ad happens on the main page
   const shareAd = status?.ad ? () => void navigate('/', { state: { share: ownAd(status) } }) : undefined
   const [saved, setSaved] = useState(() => loadStoredSubmissions().some((s) => s.id === id))
+
+  const published = status?.id === id && wasRecentlyPublished(status) ? status.status : null
+  const subject = useMemo(() => (published && token ? { id, token, live: published === 'published' } : null), [published, token, id])
+  const { feedbackFor, closeFeedback } = useFeedbackPrompt(subject, false)
 
   useEffect(() => {
     document.title = 'Track your ad · KisuMisu'
@@ -146,6 +156,13 @@ export default function TrackPage() {
           <Link to="/" className="underline hover:text-white/70">Back to the billboard</Link>
         </p>
       </div>
+      {feedbackFor && (
+        <LoadBoundary fallback={null}>
+          <Suspense fallback={null}>
+            <FeedbackPopup key={feedbackFor.id} subject={feedbackFor} onClose={closeFeedback} wallLink={<Link to="/wall" className="btn-ghost">See the Message Wall</Link>} />
+          </Suspense>
+        </LoadBoundary>
+      )}
     </main>
   )
 }

@@ -5,6 +5,7 @@ import { adToContent, houseContent } from './billboard/content'
 import type { TimerSource } from './scene/Billboard3D'
 import { detectTier, prefersReducedMotion, qualitySettings, webglAvailable } from './scene/quality'
 import { wantsDhaka } from './dhaka/support'
+import { useFeedbackPrompt, useMyPublishedAd } from './hooks/useFeedbackPrompt'
 import { useLiveBillboard } from './hooks/useLiveBillboard'
 import { fetchPublicSettings, loadStoredSubmissions } from './lib/api'
 import { DEFAULT_SETTINGS, type PublicSettings } from './lib/types'
@@ -32,6 +33,8 @@ const DhakaScene = lazyRetry(() => {
 const EditorPanel = lazyRetry(() => import('./ui/editor/EditorPanel'))
 const SharePanel = lazyRetry(() => import('./ui/share/SharePanel'))
 const SubmissionsPanel = lazyRetry(() => import('./ui/SubmissionsPanel'))
+const FeedbackPopup = lazyRetry(() => import('./ui/feedback/FeedbackPopup'))
+const WallPanel = lazyRetry(() => import('./ui/feedback/WallPanel'))
 
 export function ViceboardApp() {
   const reducedMotion = useMemo(prefersReducedMotion, [])
@@ -69,6 +72,10 @@ export function ViceboardApp() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [resumeId, setResumeId] = useState<string | null>(null)
   const [submissionsOpen, setSubmissionsOpen] = useState(false)
+  const [wallOpen, setWallOpen] = useState(false)
+  // the open editor only shows its "live!" screen (nothing left to type or pay)
+  const [editorDone, setEditorDone] = useState(false)
+  const [submitted, setSubmitted] = useState(0)
   const [share, setShare] = useState<ShareSubject | null>(null)
   const [resetSignal, setResetSignal] = useState(0)
   const [interacted, setInteracted] = useState(false)
@@ -79,6 +86,7 @@ export function ViceboardApp() {
   const ad = live?.advertisement ?? null
   const openEditor = useCallback(() => {
     setResumeId(null)
+    setEditorDone(false)
     setEditorOpen(true)
   }, [])
 
@@ -105,7 +113,13 @@ export function ViceboardApp() {
     return () => clearTimeout(t)
   }, [visitChip])
 
-  const modalOpen = editorOpen || submissionsOpen || !!share
+  const myAd = useMyPublishedAd(ad?.id ?? null, submitted)
+  const { feedbackFor, closeFeedback } = useFeedbackPrompt(
+    myAd,
+    !sceneReady || !!share || submissionsOpen || wallOpen || (editorOpen && !editorDone),
+  )
+
+  const modalOpen = editorOpen || submissionsOpen || wallOpen || !!share
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-ink-950">
@@ -165,6 +179,7 @@ export function ViceboardApp() {
         onRecenter={() => setResetSignal((n) => n + 1)}
         hasSubmissions={hasSubmissions}
         onOpenSubmissions={() => setSubmissionsOpen(true)}
+        onOpenWall={() => setWallOpen(true)}
         hidden={modalOpen}
         webgl={hasWebGL}
         cityControls={dhaka}
@@ -211,7 +226,11 @@ export function ViceboardApp() {
               setEditorOpen(false)
               setHasSubmissions(loadStoredSubmissions().length > 0)
             }}
-            onSubmitted={() => setHasSubmissions(true)}
+            onSubmitted={(published) => {
+              setHasSubmissions(true)
+              setEditorDone(published)
+              setSubmitted((n) => n + 1)
+            }}
           />
         )}
         {share && <SharePanel {...share} onClose={closeShare} />}
@@ -224,11 +243,39 @@ export function ViceboardApp() {
             onResume={(id) => {
               setSubmissionsOpen(false)
               setResumeId(id)
+              setEditorDone(false)
               setEditorOpen(true)
             }}
           />
         )}
       </Suspense>
+      </LoadBoundary>
+
+      {/* extras: if one of these can't load, nothing else is affected */}
+      <LoadBoundary fallback={null}>
+        <Suspense fallback={null}>
+          {wallOpen && <WallPanel onClose={() => setWallOpen(false)} />}
+          {feedbackFor && (
+            <FeedbackPopup
+              key={feedbackFor.id}
+              subject={feedbackFor}
+              onClose={closeFeedback}
+              wallLink={
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => {
+                    closeFeedback()
+                    setEditorOpen(false)
+                    setWallOpen(true)
+                  }}
+                >
+                  See the Message Wall
+                </button>
+              }
+            />
+          )}
+        </Suspense>
       </LoadBoundary>
     </main>
   )

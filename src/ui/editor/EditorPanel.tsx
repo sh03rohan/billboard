@@ -62,7 +62,7 @@ export default function EditorPanel({
   settings: PublicSettings
   resumeId: string | null
   onClose: () => void
-  onSubmitted: () => void
+  onSubmitted: (published: boolean) => void
 }) {
   const reducedMotion = useMemo(prefersReducedMotion, [])
   const canUse3D = useMemo(webglAvailable, [])
@@ -241,7 +241,7 @@ export default function EditorPanel({
         title: value.title,
         created_at: new Date().toISOString(),
       })
-      onSubmitted()
+      onSubmitted(info.status === 'published')
       showOutcome(created.advertisement_id, created.submission_token, info)
     } catch (e) {
       setHumanToken(null)

@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { getSupabase } from '../lib/supabase'
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/env'
+import type { Rating } from '../lib/feedback'
 import type { AdStatus, CustomField, LiveBillboard, PublicSettings } from '../lib/types'
 
 export interface AdminAd {
@@ -93,6 +94,38 @@ export async function listPayments(limit = 200): Promise<AdminPayment[]> {
 
 export async function listAudit(limit = 60): Promise<AuditEntry[]> {
   return check(await sb().from('audit_log').select('*').order('created_at', { ascending: false }).limit(limit)) as AuditEntry[]
+}
+
+export interface AdminFeedback {
+  id: string
+  submitted_at: string
+  rating: Rating
+  liked: string | null
+  improve: string | null
+  display_name: string | null
+  allow_public: boolean
+  wall_status: 'pending' | 'approved' | 'hidden'
+  advertisements: { title: string; reference_code: string } | null
+}
+
+export async function listFeedback(limit = 300): Promise<AdminFeedback[]> {
+  return check(
+    await sb()
+      .from('ad_feedback')
+      .select('id,submitted_at,rating,liked,improve,display_name,allow_public,wall_status,advertisements(title,reference_code)')
+      .not('submitted_at', 'is', null)
+      .is('erased_at', null)
+      .order('submitted_at', { ascending: false })
+      .limit(limit),
+  ) as unknown as AdminFeedback[]
+}
+
+export async function reviewFeedback(id: string, status: AdminFeedback['wall_status']) {
+  check(await sb().rpc('admin_review_feedback', { p_id: id, p_status: status }))
+}
+
+export async function deleteFeedback(id: string) {
+  check(await sb().rpc('admin_delete_feedback', { p_id: id }))
 }
 
 export async function getLive(): Promise<LiveBillboard> {

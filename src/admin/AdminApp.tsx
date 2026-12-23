@@ -3,6 +3,7 @@ import { CATEGORY_LABELS, FIELD_LABELS, type ScreenCategory } from '../../supaba
 import type { Session } from '@supabase/supabase-js'
 import { getSupabase } from '../lib/supabase'
 import { AdminDialogProvider, useAdminDialog } from './AdminDialog'
+import { FeedbackPanel } from './FeedbackPanel'
 import { BACKEND_CONFIGURED } from '../lib/env'
 import { formatElapsed, elapsedSince } from '../lib/time'
 import type { AdStatus, LiveBillboard, PublicSettings } from '../lib/types'
@@ -14,6 +15,7 @@ import {
   isAdmin,
   listAds,
   listAudit,
+  listFeedback,
   listPayments,
   publishAd,
   rejectAd,
@@ -23,12 +25,13 @@ import {
   saveSettings,
   signedMediaUrl,
   type AdminAd,
+  type AdminFeedback,
   type AdminPayment,
   type AuditEntry,
   type EmailStatusRow,
 } from './adminApi'
 
-type Tab = 'queue' | 'payments' | 'live' | 'history' | 'settings'
+type Tab = 'queue' | 'payments' | 'live' | 'history' | 'feedback' | 'settings'
 
 export default function AdminApp() {
   const sb = getSupabase()
@@ -142,6 +145,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
   const [emails, setEmails] = useState<EmailStatusRow[]>([])
   const [payments, setPayments] = useState<AdminPayment[]>([])
   const [live, setLive] = useState<LiveBillboard | null>(null)
+  const [feedback, setFeedback] = useState<AdminFeedback[]>([])
   const [audit, setAudit] = useState<AuditEntry[]>([])
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -160,6 +164,8 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
       setLive(l)
       setAudit(au)
       setError(null)
+      // last and on its own, so a problem here never hides the review queue
+      setFeedback(await listFeedback())
     } catch (e) {
       setError((e as Error).message)
     }
@@ -194,6 +200,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
     { key: 'payments', label: 'Payments', badge: pendingPayments },
     { key: 'live', label: 'Live billboard' },
     { key: 'history', label: 'History' },
+    { key: 'feedback', label: 'Feedback', badge: feedback.filter((f) => f.allow_public && f.wall_status === 'pending').length },
     { key: 'settings', label: 'Settings' },
   ]
 
@@ -272,6 +279,8 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
             <AuditList audit={audit} />
           </section>
         )}
+
+        {tab === 'feedback' && <FeedbackPanel items={feedback} run={run} />}
 
         {tab === 'settings' && <SettingsPanel run={run} />}
       </main>
