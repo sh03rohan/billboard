@@ -28,4 +28,7 @@ Deno.test('summarize picks the step covering now and refines cover', () => {
   const s = summarize(json, new Date('2026-12-22T13:20:00Z'))!
   assertEquals([s.kind, s.rain, s.cover, s.temperature_c, s.precip_mm, s.valid_at], ['rain', 0.35, 0.75, 23.5, 0.4, '2026-12-22T13:00:00Z'])
   assertEquals(summarize({}), null)
+  // MET can report 98 % cloud for a "partly cloudy" hour (thin high cloud): keep it partly cloudy
+  const hazy = { properties: { timeseries: [{ time: '2026-12-23T05:00:00Z', data: { instant: { details: { cloud_area_fraction: 98 } }, next_1_hours: { summary: { symbol_code: 'partlycloudy_day' } } } }] } }
+  assertEquals(summarize(hazy, new Date('2026-12-23T05:10:00Z'))!.cover, 0.6)
 })

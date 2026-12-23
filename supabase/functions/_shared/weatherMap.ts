@@ -51,8 +51,12 @@ export function summarize(json: unknown, now = new Date()): WeatherSummary | nul
   const symbol = step.data?.next_1_hours?.summary?.symbol_code ?? step.data?.next_6_hours?.summary?.symbol_code ?? null
   const c = classifySymbol(symbol)
   const precip = step.data?.next_1_hours?.details?.precipitation_amount
-  // measured cloud fraction refines the symbol's cover (but rain keeps a heavy sky)
-  const cover = typeof d.cloud_area_fraction === 'number' ? Math.max(c.kind === 'rain' || c.kind === 'thunder' ? 0.75 : 0, d.cloud_area_fraction / 100) : c.cover
+  // The measured cloud fraction refines the cover, within the range the symbol
+  // implies: MET counts thin high cloud too, so a "partly cloudy" hour can
+  // report 98 % — it must not turn into a grey overcast sky.
+  const RANGE: Record<string, [number, number]> = { clear: [0, 0.3], partly: [0.15, 0.6], cloudy: [0.75, 1], fog: [0.6, 1], rain: [0.75, 1], thunder: [0.85, 1] }
+  const [lo, hi] = RANGE[c.kind]
+  const cover = typeof d.cloud_area_fraction === 'number' ? Math.min(hi, Math.max(lo, d.cloud_area_fraction / 100)) : c.cover
   return {
     kind: c.kind,
     rain: c.rain,
