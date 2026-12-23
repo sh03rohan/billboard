@@ -20,8 +20,8 @@ export interface DhakaSceneProps {
   onScreenClick?: () => void
   onInteract?: () => void
   onReady?: () => void
-  /** the device can't run it (error or far too slow): show the classic city */
-  onFallback: (reason: 'error' | 'slow') => void
+  /** the device can't run it: show the classic city */
+  onFallback: () => void
 }
 
 /** Mounts the realistic Dhaka street and its two small controls (view, sound). */
@@ -50,12 +50,11 @@ export function DhakaScene({ presenter, timer, quality, reducedMotion, paused, r
         onFull: () => setFull(true),
         onScreenClick: () => cbs.current.onScreenClick?.(),
         onInteract: () => cbs.current.onInteract?.(),
-        onTooSlow: () => cbs.current.onFallback('slow'),
-        onError: () => cbs.current.onFallback('error'),
+        onError: () => cbs.current.onFallback(),
       })
     } catch (e) {
       console.error(e)
-      cbs.current.onFallback('error')
+      cbs.current.onFallback()
       return
     }
     city.current = api

@@ -3,7 +3,7 @@ import { usePresenter } from './hooks/usePresenter'
 import { adToContent, houseContent } from './billboard/content'
 import type { TimerSource } from './scene/Billboard3D'
 import { detectTier, prefersReducedMotion, qualitySettings, webglAvailable } from './scene/quality'
-import { forcedDhaka, rememberClassic, wantsDhaka } from './dhaka/support'
+import { wantsDhaka } from './dhaka/support'
 import { useLiveBillboard } from './hooks/useLiveBillboard'
 import { fetchPublicSettings, loadStoredSubmissions } from './lib/api'
 import { DEFAULT_SETTINGS, type PublicSettings } from './lib/types'
@@ -114,13 +114,7 @@ export function ViceboardApp() {
               onScreenClick={onScreenClick}
               onInteract={() => setInteracted(true)}
               onReady={() => setTimeout(() => setSceneReady(true), 350)}
-              onFallback={(why) => {
-                if (why === 'slow') {
-                  if (forcedDhaka()) return
-                  rememberClassic()
-                }
-                setDhaka(false)
-              }}
+              onFallback={() => setDhaka(false)}
             />
           ) : (
             <CityScene

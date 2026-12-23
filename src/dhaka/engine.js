@@ -122,15 +122,14 @@ export function createCity(o) {
     if (sfx.on) { camera.getWorldDirection(dirV); sfx.frame(cam, dirV, traffic.v, dt, look?.rain ?? 0, 0.3 / (1 + Math.max(0, cam.y - 2) * 0.09)) }
   }
   // ---------------------------------------------------------------- frame loop with automatic quality
-  let last = 0, frames = 0, fpsT = 0, running = false, flashAt = 6, flash = 0, low = 0, high = 0, crawl = 0, ratio = PR, cap = PR, nextRatio = 0, turned = 0, lite = 0, full = false, warm = 0
+  let last = 0, frames = 0, fpsT = 0, running = false, flashAt = 6, flash = 0, low = 0, high = 0, ratio = PR, cap = PR, nextRatio = 0, turned = 0, lite = 0, full = false, warm = 0
   let tuning = true
   function tune(f, turning) { // twice a second, with the frame rate and whether the camera was moving
     if (!tuning) return; if (warm < 4) { warm++; return }
-    if (turning) { if (f < 45 && turn > 0.5) turn = Math.max(0.5, turn * (f < 25 ? 0.66 : 0.82)); else if (f < 30 && ratio > 0.8) nextRatio = Math.max(0.8, ratio * 0.85); if (f < 40) quick() } else {
+    if (turning) { const floor = f < 20 ? 0.6 : 0.8; if (f < 45 && turn > 0.5) turn = Math.max(0.5, turn * (f < 25 ? 0.66 : 0.82)); else if (f < 30 && ratio > floor) nextRatio = Math.max(floor, ratio * 0.85); if (f < 40) quick() } else {
       if (f < 48) { low++; high = 0 } else { low = 0; high = f > 56 ? high + 1 : 0 }
-      if (low >= 3) { low = 0; quick(); if (ratio > 0.8) { nextRatio = Math.max(0.8, ratio * (f < 30 ? 0.75 : 0.87)); cap = nextRatio * 1.05 } } if (high > 14 && ratio < cap - 0.02) { high = 0; nextRatio = Math.min(cap, ratio * 1.1) }
+      if (low >= 3) { low = 0; quick(); const min = f < 20 ? 0.6 : 0.8; if (ratio > min) { nextRatio = Math.max(min, ratio * (f < 30 ? 0.75 : 0.87)); cap = nextRatio * 1.05 } } if (high > 14 && ratio < cap - 0.02) { high = 0; nextRatio = Math.min(cap, ratio * 1.1) }
     }
-    crawl = f < 14 && ratio <= 0.81 && turn <= 0.51 + (turning ? 0 : 1) ? crawl + 1 : 0; if (crawl > 11) { crawl = -1e9; o.onTooSlow?.() }
   }
   function quick() { if (lite) return; lite = 1; G.uBump.value = 0; M.g.fragmentShader = M.g.fragmentShader.replace('dist>85.', 'dist>35.').replace('dist>40.', 'dist>30.'); M.g.needsUpdate = true; dirty = true }
   const lastM = new THREE.Matrix4(); let rest = 0, turn = 1, turnRT = null
@@ -153,7 +152,7 @@ export function createCity(o) {
     if (look?.lightning) { flashAt -= dt; if (flashAt < 0) { flashAt = 5 + Math.random() * 13; flash = 1; const far = Math.random(); setTimeout(() => !dead && sfx.play('X_thunder' + ((Math.random() * 2) | 0), camera.position.x + 60, 60, camera.position.z - 60, 1.5 - far * 0.6, 0.85 + Math.random() * 0.3, null, 60), 300 + far * 2200) } } flash = Math.max(0, flash - dt * 3.2); const fl = flash * (Math.sin(now * 0.05) > -0.3 ? 1 : 0.25); G.uFlash.value = fl * 0.7; G.uExp.value = baseExp * (1 + fl * 1.1)
     if (nextRatio) { ratio = nextRatio; nextRatio = 0; renderer.setPixelRatio(ratio); size(); dirty = true } // resizing clears the canvas: always redraw in the same frame
     if (fl > 0) dirty = true; rain.step(dt, camera.position); draw()
-    frames++; if (rest === 0) turned++; if (now - fpsT > 500 && frames > 1) { const f = (frames * 1000) / (now - fpsT), ok = now - fpsT < 2500 && !document.hidden; const t = turned > frames * 0.6; frames = turned = 0; fpsT = now; if (ok) tune(f, t); else crawl = 0 }
+    frames++; if (rest === 0) turned++; if (now - fpsT > 500 && frames > 1) { const f = (frames * 1000) / (now - fpsT), ok = now - fpsT < 2500 && !document.hidden; const t = turned > frames * 0.6; frames = turned = 0; fpsT = now; if (ok) tune(f, t) }
   }
   const run = (on) => { if (dead || on === running) return; running = on; last = fpsT = performance.now(); frames = 0; warm = 0; renderer.setAnimationLoop(on ? frame : null) }
   // a tap on the LED screen (not a drag) opens the advertiser's link

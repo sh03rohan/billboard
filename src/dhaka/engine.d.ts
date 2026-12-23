@@ -27,6 +27,5 @@ export function createCity(options: {
   onFull?: () => void
   onScreenClick?: () => void
   onInteract?: () => void
-  onTooSlow?: () => void
   onError?: (e: unknown) => void
 }): CityApi
