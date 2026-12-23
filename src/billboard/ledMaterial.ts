@@ -94,10 +94,11 @@ const fragmentShader = /* glsl */ `
     vec3 base = mix(housePattern(vUv), media, uHasMedia);
 
     // cinematic darkening behind the typography
-    float shade = uDim * 0.42;
-    shade += uGrad * (smoothstep(0.68, 0.0, vUv.x) * 0.55 + smoothstep(0.56, 1.0, vUv.x) * 0.5);
-    shade += uGrad * smoothstep(0.5, 0.0, vUv.y) * 0.18;
-    base *= 1.0 - clamp(shade, 0.0, 0.9);
+    // (strong enough that white text stays readable over bright video frames)
+    float shade = uDim * 0.6;
+    shade += uGrad * (smoothstep(0.72, 0.0, vUv.x) * 0.7 + smoothstep(0.56, 1.0, vUv.x) * 0.55);
+    shade += uGrad * smoothstep(0.55, 0.0, vUv.y) * 0.25;
+    base *= 1.0 - clamp(shade, 0.0, 0.92);
 
     // media is boosted slightly so it glows; typography stays at 0.9 so the
     // bloom pass never haloes the text

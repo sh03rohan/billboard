@@ -451,7 +451,7 @@ export class BillboardPresenter {
     const hold = this.content?.info_display_seconds ?? 6
     const tl = gsap.timeline({ delay: cleanSeconds, onComplete: () => this.startStillCycle(cleanSeconds) })
     tl.call(() => (this.phase = 'reveal'))
-    this.buildReveal(tl, this.uniforms.uHasMedia.value ? 0.55 : 0.2)
+    this.buildReveal(tl, this.uniforms.uHasMedia.value ? 1 : 0.3)
     tl.call(() => (this.phase = 'hold'), undefined, '>')
     tl.to({}, { duration: hold + 1 })
     tl.call(() => (this.phase = 'outro'))
@@ -566,7 +566,7 @@ export class BillboardPresenter {
       ctx.fillRect(0, 0, w, h)
     }
     // dim + gradients
-    const dim = u.uDim.value * 0.42
+    const dim = u.uDim.value * 0.6
     if (dim > 0.001) {
       ctx.fillStyle = `rgba(0,0,0,${dim})`
       ctx.fillRect(0, 0, w, h)
@@ -574,13 +574,13 @@ export class BillboardPresenter {
     const gr = u.uGrad.value
     if (gr > 0.001) {
       const lg = ctx.createLinearGradient(0, 0, w, 0)
-      lg.addColorStop(0, `rgba(0,0,0,${0.55 * gr})`)
-      lg.addColorStop(0.68, 'rgba(0,0,0,0)')
+      lg.addColorStop(0, `rgba(0,0,0,${0.7 * gr})`)
+      lg.addColorStop(0.72, 'rgba(0,0,0,0)')
       ctx.fillStyle = lg
       ctx.fillRect(0, 0, w, h)
       const rg = ctx.createLinearGradient(w * 0.56, 0, w, 0)
       rg.addColorStop(0, 'rgba(0,0,0,0)')
-      rg.addColorStop(1, `rgba(0,0,0,${0.5 * gr})`)
+      rg.addColorStop(1, `rgba(0,0,0,${0.55 * gr})`)
       ctx.fillStyle = rg
       ctx.fillRect(0, 0, w, h)
     }

@@ -124,7 +124,8 @@ export function computeLayout(ctx: CanvasRenderingContext2D, c: BillboardContent
   const fieldBlock = 92
   const n = c.custom_fields.length
   const ctaH = c.cta_text ? 84 : 0
-  const meta = [displayDomain(c.website_url), c.contact_info ?? ''].filter(Boolean).join('   ·   ')
+  // the CTA button already opens the website, so the address is only printed when there is no button
+  const meta = [c.cta_text ? '' : displayDomain(c.website_url), c.contact_info ?? ''].filter(Boolean).join('   ·   ')
   const metaH = meta ? 46 : 0
   const rightBlock = n * fieldBlock + (ctaH ? (n ? 28 : 0) + ctaH : 0) + (metaH ? 26 + metaH : 0)
   const fieldsY = Math.max(52, Math.round((H - rightBlock) / 2))
@@ -240,9 +241,9 @@ export class OverlayPainter {
         ctx.clip()
         const dy = (1 - p) * L.titleLineH * 0.95 * move
         ctx.globalAlpha = this.reducedMotion ? p : Math.min(1, p * 1.6)
-        ctx.shadowColor = 'rgba(0,0,0,0.55)'
-        ctx.shadowBlur = 24
-        ctx.shadowOffsetY = 4
+        ctx.shadowColor = 'rgba(0,0,0,0.8)'
+        ctx.shadowBlur = 18
+        ctx.shadowOffsetY = 3
         ctx.fillStyle = '#ffffff'
         ctx.fillText(line, L.leftX, baseline + dy)
         ctx.restore()
@@ -253,10 +254,11 @@ export class OverlayPainter {
     if (a.desc > 0.001 && L.descLines.length) {
       const e = ease(a.desc)
       ctx.globalAlpha = e
-      ctx.font = `600 ${L.descSize}px ${FONT_BODY}`
-      ctx.fillStyle = 'rgba(255,255,255,0.9)'
-      ctx.shadowColor = 'rgba(0,0,0,0.6)'
-      ctx.shadowBlur = 12
+      ctx.font = `700 ${L.descSize}px ${FONT_BODY}`
+      ctx.fillStyle = '#ffffff'
+      ctx.shadowColor = 'rgba(0,0,0,0.9)'
+      ctx.shadowBlur = 10
+      ctx.shadowOffsetY = 2
       L.descLines.forEach((line, i) => {
         ctx.fillText(line, L.leftX + 2, L.descY + L.descSize + i * L.descSize * 1.38 + (1 - e) * 28 * move)
       })
