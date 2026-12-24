@@ -4,6 +4,7 @@
 #   PGHOST/PGUSER may be set as usual. Usage: bash supabase/tests/run.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+python3 supabase/tests/check_where.py supabase/migrations/*.sql
 DB=viceboard_test_$$
 createdb "$DB"
 trap 'dropdb --if-exists "$DB"' EXIT
