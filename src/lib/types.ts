@@ -60,6 +60,9 @@ export interface PublicSettings {
   rotation_video_seconds?: number
   rotation_hours?: number
   rotation_max_per_person?: number
+  /** visitors sign in with Google before their ad is sent */
+  login_required?: boolean
+  google_client_id?: string | null
 }
 
 export const DEFAULT_SETTINGS: PublicSettings = {

@@ -8,7 +8,7 @@
 // The submission is NOT published by this function. It only becomes visible
 // after payment verification + admin approval (see admin-actions).
 import { handle, json, readJson, HttpError, randomToken, sha256Hex, clientIp, assertUuid } from '../_shared/http.ts'
-import { serviceClient, loadSettings, loadOwnedSubmission, type Settings } from '../_shared/supabase.ts'
+import { serviceClient, loadSettings, loadOwnedSubmission, visitorId, type Settings } from '../_shared/supabase.ts'
 import { adTextFields, screenText } from '../_shared/contentRules.ts'
 import { copySubmissionToLive } from '../_shared/live.ts'
 import { isValidEmail, normalizeEmail, validateContent, validateMedia, mediaKind, type AdContentInput, type MediaInput } from '../_shared/adRules.ts'
@@ -49,6 +49,8 @@ Deno.serve(
 async function create(req: Request, body: CreateBody) {
   const settings = await loadSettings()
   if (!settings.submissions_open) throw new HttpError(503, 'Submissions are temporarily closed.')
+  const userId = await visitorId(req)
+  if (settings.login_required && !userId) throw new HttpError(401, 'Please sign in with Google to publish.', { login: 'required' })
   // bot protection (no-op until TURNSTILE_SECRET_KEY is configured)
   await requireHuman(body.turnstile_token, clientIp(req))
 
@@ -76,17 +78,21 @@ async function create(req: Request, body: CreateBody) {
   const salt = Deno.env.get('IP_HASH_SALT') ?? Deno.env.get('SUPABASE_URL') ?? ''
   const ipHash = await sha256Hex(`${salt}:${clientIp(req)}`)
   const since = new Date(Date.now() - 3600_000).toISOString()
-  const { count } = await db
-    .from('advertisements')
-    .select('id', { count: 'exact', head: true })
-    .eq('submitter_ip_hash', ipHash)
-    .gte('created_at', since)
-  const rotation = settings.billboard_mode === 'rotation'
-  if ((count ?? 0) >= (rotation ? MAX_SUBMISSIONS_PER_HOUR_ROTATION : MAX_SUBMISSIONS_PER_HOUR)) {
+  const recent = async (column: 'submitter_ip_hash' | 'user_id', value: string) => {
+    const { count, error } = await db.from('advertisements').select('id', { count: 'exact', head: true }).eq(column, value).gte('created_at', since)
+    if (error) throw new HttpError(500, 'Could not check your recent submissions.')
+    return count ?? 0
+  }
+  const perPerson = settings.billboard_mode === 'rotation' ? MAX_SUBMISSIONS_PER_HOUR_ROTATION : MAX_SUBMISSIONS_PER_HOUR
+  // signed-in people are told apart, so those who share a network don't block each other
+  if ((await recent('submitter_ip_hash', ipHash)) >= (userId ? MAX_SUBMISSIONS_PER_HOUR_ROTATION : perPerson)) {
     throw new HttpError(429, 'Too many submissions from your network. Please try again later.')
   }
+  if (userId && (await recent('user_id', userId)) >= perPerson) {
+    throw new HttpError(429, 'Too many submissions from your account. Please try again later.')
+  }
   const device = typeof body.device_id === 'string' && /^[\w-]{16,64}$/.test(body.device_id) ? body.device_id : null
-  const ownerKey = device ? await sha256Hex(`${salt}:device:${device}`) : `ip:${ipHash}`
+  const ownerKey = userId ? `user:${userId}` : device ? await sha256Hex(`${salt}:device:${device}`) : `ip:${ipHash}`
   await requireRoomInLine(settings, ownerKey)
 
   const id = crypto.randomUUID()
@@ -116,6 +122,7 @@ async function create(req: Request, body: CreateBody) {
       submitter_token_hash: await sha256Hex(token),
       submitter_ip_hash: ipHash,
       owner_key: ownerKey,
+      user_id: userId,
     })
     .select('id, reference_code')
     .single()

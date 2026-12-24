@@ -20,6 +20,10 @@ import { CheckIcon, CloseIcon } from '../icons'
 import { FieldsEditor, newField, type EditableField } from './FieldsEditor'
 import { MediaPicker } from './MediaPicker'
 import { PaymentStep } from './PaymentStep'
+import { accountToken, dropSession, useAccount } from '../../lib/account'
+import { insideApp } from '../account/google'
+import { OpenInBrowser } from '../account/OpenInBrowser'
+import { SignInDialog } from '../account/SignInDialog'
 import { NextTurn, useLine } from '../NextTurn'
 import { PreviewPane } from './PreviewPane'
 import { ShareTracking } from '../track/ShareTracking'
@@ -104,6 +108,10 @@ export default function EditorPanel({
   const abort = useRef<AbortController | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const turnstileRef = useRef<TurnstileInstance>(null)
+  const account = useAccount()
+  const [signIn, setSignIn] = useState(false)
+  const needsLogin = settings.login_required && account === null
+  const [noGoogleHere] = useState(insideApp)
   const [humanToken, setHumanToken] = useState<string | null>(null)
   useDialogFocus(dialogRef, '#ad-title')
 
@@ -197,6 +205,11 @@ export default function EditorPanel({
       setSubmitError('Submissions are temporarily closed. Please try again later.')
       return
     }
+    const session = await accountToken()
+    if (settings.login_required && !session) {
+      setSignIn(true) // publishing goes on by itself after signing in
+      return
+    }
     let token = humanToken
     if (TURNSTILE_SITE_KEY && !token) {
       // the check usually finishes on its own; wait briefly for it
@@ -218,7 +231,7 @@ export default function EditorPanel({
         width: media!.width,
         height: media!.height,
         optimized: !!media!.optimizedFrom,
-      }, token, notifyEmail || null)
+      }, token, notifyEmail || null, session)
       const posterShare = media!.poster ? 0.08 : 0
       await uploadToSignedUrl(
         created.uploads.bucket,
@@ -251,8 +264,15 @@ export default function EditorPanel({
       setHumanToken(null)
       turnstileRef.current?.reset()
       const err = e instanceof ApiError ? e : new ApiError('Something went wrong. Please try again.')
-      if (err.details) setErrors(err.details)
-      setSubmitError(err.message)
+      if (err.details?.login) {
+        // the session ran out, or login was switched on while this page was open
+        await dropSession()
+        setSubmitError(err.message)
+        if (settings.google_client_id) setSignIn(true)
+      } else {
+        if (err.details) setErrors(err.details)
+        setSubmitError(err.message)
+      }
       setStep('compose')
     }
   }
@@ -318,6 +338,7 @@ export default function EditorPanel({
                   void submit()
                 }}
               >
+                {needsLogin && noGoogleHere && <OpenInBrowser />}
                 <fieldset disabled={step === 'uploading'} className="space-y-5">
                   <div>
                     <div className="flex items-center justify-between">
@@ -474,6 +495,7 @@ export default function EditorPanel({
                     <button type="submit" className="btn-primary w-full !py-3.5">
                       {free ? 'Publish free' : `Continue to payment · ৳${settings.price_bdt}`}
                     </button>
+                    {needsLogin && <p className="mt-2 text-center text-xs text-white/55">You sign in with Google when you publish.</p>}
                     <p className="mt-2 hidden text-center text-[0.7rem] text-white/40 sm:block">
                       {free
                         ? 'Free right now. Ads with words that need checking wait for our team first.'
@@ -533,6 +555,17 @@ export default function EditorPanel({
           </section>
         </div>
       </div>
+      {signIn && settings.google_client_id && (
+        <SignInDialog
+          clientId={settings.google_client_id}
+          reason="Your ad stays as it is. It goes out as soon as you are signed in."
+          onClose={() => setSignIn(false)}
+          onDone={() => {
+            setSignIn(false)
+            void submit()
+          }}
+        />
+      )}
       {reviewNotice && <ReviewNotice review={reviewNotice} paid={!submission?.info.free} onClose={() => setReviewNotice(null)} />}
     </div>
   )

@@ -129,7 +129,7 @@ function deviceId(): string | undefined {
   }
 }
 
-export function createSubmission(content: AdContentInput, media: MediaInput & { optimized?: boolean }, turnstileToken?: string | null, notifyEmail?: string | null) {
+export function createSubmission(content: AdContentInput, media: MediaInput & { optimized?: boolean }, turnstileToken?: string | null, notifyEmail?: string | null, accessToken?: string | null) {
   return callFunction<CreatedSubmission>('submit-ad', {
     action: 'create',
     content,
@@ -137,7 +137,7 @@ export function createSubmission(content: AdContentInput, media: MediaInput & { 
     turnstile_token: turnstileToken ?? undefined,
     notify_email: notifyEmail ?? undefined,
     device_id: deviceId(),
-  })
+  }, accessToken ?? undefined)
 }
 
 export function finalizeSubmission(advertisement_id: string, submission_token: string) {

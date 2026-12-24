@@ -6,6 +6,7 @@ import type { TimerSource } from './scene/Billboard3D'
 import { detectTier, prefersReducedMotion, qualitySettings, webglAvailable } from './scene/quality'
 import { wantsDhaka } from './dhaka/support'
 import { useFeedbackPrompt, useMyPublishedAd } from './hooks/useFeedbackPrompt'
+import { useAccount } from './lib/account'
 import { useOnAir } from './hooks/useOnAir'
 import { useLiveBillboard } from './hooks/useLiveBillboard'
 import { fetchPublicSettings, loadStoredSubmissions } from './lib/api'
@@ -72,6 +73,7 @@ export function ViceboardApp() {
   // the open editor only shows its "live!" screen (nothing left to type or pay)
   const [editorDone, setEditorDone] = useState(false)
   const [submitted, setSubmitted] = useState(0)
+  const account = useAccount()
   const [share, setShare] = useState<ShareSubject | null>(null)
   const [resetSignal, setResetSignal] = useState(0)
   const [interacted, setInteracted] = useState(false)
@@ -191,7 +193,8 @@ export function ViceboardApp() {
         connected={connected}
         showHint={!interacted && sceneReady && hasWebGL}
         onRecenter={() => setResetSignal((n) => n + 1)}
-        hasSubmissions={hasSubmissions}
+        // with accounts, a new phone or computer has no ads of its own yet
+        hasSubmissions={hasSubmissions || !!account || !!settings.login_required}
         onOpenSubmissions={() => setSubmissionsOpen(true)}
         onOpenWall={() => setWallOpen(true)}
         hidden={modalOpen}
@@ -250,6 +253,7 @@ export function ViceboardApp() {
         {share && <SharePanel {...share} onClose={closeShare} />}
         {submissionsOpen && (
           <SubmissionsPanel
+            googleClientId={settings.login_required ? (settings.google_client_id ?? null) : null}
             onClose={() => {
               setSubmissionsOpen(false)
               setHasSubmissions(loadStoredSubmissions().length > 0)

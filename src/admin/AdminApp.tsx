@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import { getSupabase } from '../lib/supabase'
 import { AdminDialogProvider, useAdminDialog } from './AdminDialog'
 import { isPaused, LinePanel, ModeSwitch } from './BillboardMode'
+import { LoginSettings } from './LoginSettings'
 import { FeedbackPanel } from './FeedbackPanel'
 import { BACKEND_CONFIGURED } from '../lib/env'
 import { formatElapsed, elapsedSince } from '../lib/time'
@@ -766,6 +767,7 @@ function SettingsPanel({ run, live, ads }: { run: (label: string, fn: () => Prom
             </span>
           </label>
         </div>
+        <LoginSettings s={s} onChange={(p) => setS({ ...s, ...p })} />
         <div>
           <label className="label" htmlFor="mode">Payment mode</label>
           <select id="mode" className="field" value={s.payment_mode} onChange={(e) => setS({ ...s, payment_mode: e.target.value as PublicSettings['payment_mode'] })}>
