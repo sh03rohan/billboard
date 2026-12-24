@@ -5,6 +5,7 @@ import type { Session } from '@supabase/supabase-js'
 import { getSupabase } from '../lib/supabase'
 import { AdminDialogProvider, useAdminDialog } from './AdminDialog'
 import { isPaused, LinePanel, ModeSwitch } from './BillboardMode'
+import { CodeStep, TwoStepSettings } from './TwoStep'
 import { LoginSettings } from './LoginSettings'
 import { FeedbackPanel } from './FeedbackPanel'
 import { BACKEND_CONFIGURED } from '../lib/env'
@@ -42,6 +43,8 @@ export default function AdminApp() {
   const [session, setSession] = useState<Session | null>(null)
   const [checked, setChecked] = useState(false)
   const [admin, setAdmin] = useState<boolean | null>(null)
+  // two-step sign-in: the authenticator app whose code is still needed
+  const [factor, setFactor] = useState<string | null>(null)
 
   useEffect(() => {
     document.title = 'KisuMisu · Admin'
@@ -59,8 +62,20 @@ export default function AdminApp() {
       setAdmin(null)
       return
     }
-    isAdmin().then(setAdmin)
-  }, [session])
+    let stale = false
+    void (async () => {
+      const level = await sb!.auth.mfa.getAuthenticatorAssuranceLevel()
+      const need = level.data?.nextLevel === 'aal2' && level.data.currentLevel !== 'aal2'
+      const id = need ? (session.user.factors?.find((f) => f.status === 'verified')?.id ?? null) : null
+      const ok = id ? null : await isAdmin()
+      if (stale) return
+      setFactor(id)
+      setAdmin(ok)
+    })()
+    return () => {
+      stale = true
+    }
+  }, [session, sb])
 
   if (!BACKEND_CONFIGURED || !sb)
     return (
@@ -73,6 +88,7 @@ export default function AdminApp() {
     )
   if (!checked) return <Shell><p className="text-white/50">Loading…</p></Shell>
   if (!session) return <Shell><Login /></Shell>
+  if (factor) return <Shell><Card><CodeStep factorId={factor} /></Card></Shell>
   if (admin === null) return <Shell><p className="text-white/50">Checking permissions…</p></Shell>
   if (!admin)
     return (
@@ -290,7 +306,12 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
 
         {tab === 'feedback' && <FeedbackPanel items={feedback} run={run} />}
 
-        {tab === 'settings' && <SettingsPanel run={run} live={live} ads={ads} />}
+        {tab === 'settings' && (
+          <>
+            <TwoStepSettings />
+            <SettingsPanel run={run} live={live} ads={ads} />
+          </>
+        )}
       </main>
     </div>
   )

@@ -44,10 +44,16 @@ export function handle(fn: (req: Request) => Promise<Response>): (req: Request) 
 
 export async function readJson<T>(req: Request): Promise<T> {
   if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed.')
-  const len = Number(req.headers.get('content-length') ?? '0')
-  if (len > 64 * 1024) throw new HttpError(413, 'Request too large.')
+  // counted while reading: the length a client announces can be wrong or missing
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const c of req.body ?? []) {
+    size += c.length
+    if (size > 64 * 1024) throw new HttpError(413, 'Request too large.')
+    chunks.push(c)
+  }
   try {
-    return (await req.json()) as T
+    return JSON.parse(await new Blob(chunks as BlobPart[]).text()) as T
   } catch {
     throw new HttpError(400, 'Invalid JSON body.')
   }

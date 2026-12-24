@@ -94,11 +94,8 @@ export async function requireAdmin(req: Request): Promise<{ userId: string; jwt:
   if (!jwt) throw new HttpError(401, 'Sign in required.')
   const { data, error } = await serviceClient().auth.getUser(jwt)
   if (error || !data.user) throw new HttpError(401, 'Invalid session.')
-  const { data: row } = await serviceClient()
-    .from('admin_users')
-    .select('user_id')
-    .eq('user_id', data.user.id)
-    .maybeSingle()
-  if (!row) throw new HttpError(403, 'Admin privileges required.')
+  // asked as this user: the database also checks the two-step sign-in
+  const { data: ok } = await userClient(jwt).rpc('is_admin')
+  if (ok !== true) throw new HttpError(403, 'Admin privileges required.')
   return { userId: data.user.id, jwt }
 }

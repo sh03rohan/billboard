@@ -9,6 +9,7 @@ create schema if not exists extensions;
 create schema if not exists auth;
 create schema if not exists storage;
 create table if not exists auth.users (id uuid primary key default gen_random_uuid(), email text);
+create table if not exists auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid, status text);
 create or replace function auth.uid() returns uuid language sql stable as $$
   select coalesce(
     nullif(current_setting('request.jwt.claim.sub', true), ''),

@@ -78,7 +78,11 @@ export function isValidHttpUrl(raw: string): boolean {
     // and there must be a dot-separated TLD of letters
     const host = u.hostname
     const labelsOk = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(host) || /^xn--/i.test(host.split('.').pop() ?? '')
-    return (u.protocol === 'http:' || u.protocol === 'https:') && labelsOk && !/\s/.test(raw)
+    return (u.protocol === 'http:' || u.protocol === 'https:') &&
+      // "https://bkash.com@evil.example" looks like one site and opens another
+      !u.username &&
+      !u.password &&
+      labelsOk && !/\s/.test(raw)
   } catch {
     return false
   }

@@ -2,16 +2,26 @@
 // public `ad-live` bucket under versioned names (so CDN caches never serve a
 // previous advertisement). Used by admin publishing and automatic free publishing.
 import { HttpError } from './http.ts'
+import { stripMetadata } from './stripMetadata.ts'
 import { serviceClient } from './supabase.ts'
 
 const SRC = 'ad-submissions'
 const LIVE = 'ad-live'
 
+async function withoutMetadata(blob: Blob, type: string): Promise<Blob> {
+  try {
+    return new Blob([stripMetadata(new Uint8Array(await blob.arrayBuffer())) as BlobPart], { type })
+  } catch (e) {
+    console.error('metadata', e)
+    throw new HttpError(422, 'This file is damaged. Please save it again and upload the new copy.')
+  }
+}
+
 async function copyToLive(srcPath: string, destPath: string, contentType: string): Promise<string> {
   const db = serviceClient()
   const { data: blob, error } = await db.storage.from(SRC).download(srcPath)
   if (error || !blob) throw new HttpError(409, `Submitted file is missing: ${srcPath}`)
-  const up = await db.storage.from(LIVE).upload(destPath, blob, { contentType, upsert: true, cacheControl: '31536000' })
+  const up = await db.storage.from(LIVE).upload(destPath, await withoutMetadata(blob, contentType), { contentType, upsert: true, cacheControl: '31536000' })
   if (up.error) throw new HttpError(500, 'Could not copy media to the live bucket.')
   return db.storage.from(LIVE).getPublicUrl(destPath).data.publicUrl
 }
