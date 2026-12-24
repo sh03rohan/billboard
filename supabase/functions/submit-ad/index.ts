@@ -8,7 +8,7 @@
 // The submission is NOT published by this function. It only becomes visible
 // after payment verification + admin approval (see admin-actions).
 import { handle, json, readJson, HttpError, randomToken, sha256Hex, clientIp, assertUuid } from '../_shared/http.ts'
-import { serviceClient, loadSettings, loadOwnedSubmission } from '../_shared/supabase.ts'
+import { serviceClient, loadSettings, loadOwnedSubmission, type Settings } from '../_shared/supabase.ts'
 import { adTextFields, screenText } from '../_shared/contentRules.ts'
 import { copySubmissionToLive } from '../_shared/live.ts'
 import { isValidEmail, normalizeEmail, validateContent, validateMedia, mediaKind, type AdContentInput, type MediaInput } from '../_shared/adRules.ts'
@@ -18,6 +18,8 @@ import { requireHuman } from '../_shared/turnstile.ts'
 const BUCKET = 'ad-submissions'
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4' }
 const MAX_SUBMISSIONS_PER_HOUR = Number(Deno.env.get('MAX_SUBMISSIONS_PER_HOUR') ?? '6')
+// in rotation mode one person may have several ads in line, and people share networks
+const MAX_SUBMISSIONS_PER_HOUR_ROTATION = Number(Deno.env.get('MAX_SUBMISSIONS_PER_HOUR_ROTATION') ?? '60')
 
 interface CreateBody {
   action: 'create'
@@ -26,6 +28,8 @@ interface CreateBody {
   turnstile_token?: string
   /** optional: email updates about this submission */
   notify_email?: string
+  /** random id kept in the browser: groups one person's ads (stored only as a hash) */
+  device_id?: string
 }
 interface FinalizeBody {
   action: 'finalize'
@@ -77,9 +81,13 @@ async function create(req: Request, body: CreateBody) {
     .select('id', { count: 'exact', head: true })
     .eq('submitter_ip_hash', ipHash)
     .gte('created_at', since)
-  if ((count ?? 0) >= MAX_SUBMISSIONS_PER_HOUR) {
+  const rotation = settings.billboard_mode === 'rotation'
+  if ((count ?? 0) >= (rotation ? MAX_SUBMISSIONS_PER_HOUR_ROTATION : MAX_SUBMISSIONS_PER_HOUR)) {
     throw new HttpError(429, 'Too many submissions from your network. Please try again later.')
   }
+  const device = typeof body.device_id === 'string' && /^[\w-]{16,64}$/.test(body.device_id) ? body.device_id : null
+  const ownerKey = device ? await sha256Hex(`${salt}:device:${device}`) : `ip:${ipHash}`
+  await requireRoomInLine(settings, ownerKey)
 
   const id = crypto.randomUUID()
   const token = randomToken()
@@ -107,6 +115,7 @@ async function create(req: Request, body: CreateBody) {
       status: 'awaiting_media',
       submitter_token_hash: await sha256Hex(token),
       submitter_ip_hash: ipHash,
+      owner_key: ownerKey,
     })
     .select('id, reference_code')
     .single()
@@ -156,6 +165,17 @@ async function create(req: Request, body: CreateBody) {
       media: { path: mediaPath, token: mediaUpload.data.token, signed_url: mediaUpload.data.signedUrl },
       poster: posterUpload,
     },
+  }
+}
+
+/** Rotation mode: one person can only have so many ads on the billboard at once. */
+async function requireRoomInLine(settings: Settings, ownerKey: string | null) {
+  if (settings.billboard_mode !== 'rotation' || !ownerKey) return
+  const { data, error } = await serviceClient().rpc('active_ads_of', { p_owner_key: ownerKey })
+  if (error) throw new HttpError(500, 'Could not check your other ads.')
+  const max = settings.rotation_max_per_person
+  if (Number(data) >= max) {
+    throw new HttpError(429, `You already have ${data} ads on the billboard, and ${max} is the most one person can have at a time. You can add another when one of them is over.`)
   }
 }
 
@@ -224,6 +244,8 @@ async function finalize(body: FinalizeBody) {
     .update({ status: ad.free_submission ? 'pending_review' : 'pending_payment', ...measured })
     .eq('id', adId)
     .eq('status', 'awaiting_media')
+  // several uploads can be started at the same time: the database has the last word
+  if (upErr?.message.includes('line_full')) await requireRoomInLine(settings, ad.owner_key)
   if (upErr) throw new HttpError(500, 'Could not finalize the submission.')
 
   // Free and clean: straight onto the billboard (unless admins review every free ad)

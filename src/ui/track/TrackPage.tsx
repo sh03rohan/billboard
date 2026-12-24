@@ -9,7 +9,8 @@ import { BACKEND_CONFIGURED } from '../../lib/env'
 import { readTrackingToken } from '../../lib/tracking'
 import type { SubmissionStatus } from '../../lib/types'
 import { PaymentStep } from '../editor/PaymentStep'
-import { STATUS_LABELS } from '../statusLabels'
+import { NextTurn, useLine } from '../NextTurn'
+import { statusLabel } from '../statusLabels'
 import { CATEGORY_LABELS, FIELD_LABELS, type ScreenCategory } from '../../../supabase/functions/_shared/contentRules.ts'
 import { ownAd, ShareTracking } from './ShareTracking'
 
@@ -41,7 +42,8 @@ export default function TrackPage() {
 
   const published = status?.id === id && wasRecentlyPublished(status) ? status.status : null
   const subject = useMemo(() => (published && token ? { id, token, live: published === 'published' } : null), [published, token, id])
-  const { feedbackFor, closeFeedback } = useFeedbackPrompt(subject, false)
+  const { feedbackFor, closeFeedback } = useFeedbackPrompt(subject, false, !!status?.until || !!status?.time_over)
+  const line = useLine(!!status?.until)
 
   useEffect(() => {
     document.title = 'Track your ad · KisuMisu'
@@ -71,7 +73,7 @@ export default function TrackPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, token])
 
-  const label = status ? STATUS_LABELS[status.status] : null
+  const label = status ? statusLabel(status) : null
   return (
     <main className="min-h-full bg-[radial-gradient(ellipse_at_top,#3a1a2a_0%,#0b0610_60%)] px-4 py-8 sm:py-14">
       <div className="mx-auto max-w-lg">
@@ -101,8 +103,15 @@ export default function TrackPage() {
             <p className="text-sm text-white/70">
               {status.status === 'pending_review' && status.free
                 ? 'Your ad is waiting for a quick check by our team and goes live as soon as it is approved.'
-                : EXPLAIN[status.status]}
+                : status.paused
+                  ? 'Ads are not taking turns on the billboard right now. Yours comes back with the time it has left when they do.'
+                  : status.time_over
+                    ? 'Your time on the billboard is over. You can put up a new ad any time.'
+                    : status.until
+                      ? 'Your ad is live and takes turns with the others on the billboard.'
+                      : EXPLAIN[status.status]}
             </p>
+            {status.status === 'published' && <NextTurn line={line} adId={id} />}
             {!!status.review_reasons?.length && (
               <div className="rounded-xl border border-amber-300/20 bg-amber-400/10 p-3 text-sm text-amber-100">
                 <p className="font-bold">Why it needs a review</p>

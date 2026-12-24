@@ -20,6 +20,7 @@ import { CheckIcon, CloseIcon } from '../icons'
 import { FieldsEditor, newField, type EditableField } from './FieldsEditor'
 import { MediaPicker } from './MediaPicker'
 import { PaymentStep } from './PaymentStep'
+import { NextTurn, useLine } from '../NextTurn'
 import { PreviewPane } from './PreviewPane'
 import { ShareTracking } from '../track/ShareTracking'
 import { HumanCheck, TURNSTILE_SITE_KEY } from './HumanCheck'
@@ -91,6 +92,9 @@ export default function EditorPanel({
   const [submission, setSubmission] = useState<{ id: string; token: string; info: PaymentInstructions } | null>(null)
   const [reviewNotice, setReviewNotice] = useState<PaymentInstructions['review']>(null)
   const free = settings.payments_enabled === false
+  const rotation = settings.billboard_mode === 'rotation'
+  const afterApproval = rotation ? 'it takes turns with the other ads on the billboard.' : 'it replaces the current one for every visitor and the timer restarts at 00.'
+  const line = useLine(rotation && step === 'live')
   /** next screen after the upload is verified: payment, live, or waiting for review (+ popup with the reasons) */
   const showOutcome = (id: string, token: string, info: PaymentInstructions) => {
     setSubmission({ id, token, info })
@@ -499,9 +503,11 @@ export default function EditorPanel({
                 <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-400/15 text-3xl" aria-hidden>🎉</div>
                 <h3 className="text-2xl font-extrabold text-white">Your ad is live!</h3>
                 <p className="mx-auto max-w-sm text-sm text-white/60">
-                  It is on the billboard for every visitor right now, and the Last Updated timer has restarted at 00. It stays up until someone
-                  else takes the spot.
+                  {rotation
+                    ? `It joined the ads on the billboard and gets one of the next turns. It keeps coming back for ${settings.rotation_hours} hours.`
+                    : 'It is on the billboard for every visitor right now, and the Last Updated timer has restarted at 00. It stays up until someone else takes the spot.'}
                 </p>
+                <NextTurn line={line} adId={submission.id} />
                 <p className="font-mono text-ember-300">Reference {submission.info.reference_code}</p>
                 <ShareTracking id={submission.id} token={submission.token} reference={submission.info.reference_code} />
                 <button className="btn-primary" onClick={onClose}>See it on the billboard</button>
@@ -516,8 +522,8 @@ export default function EditorPanel({
                 <h3 className="text-2xl font-extrabold text-white">{submission.info.free ? 'Waiting for review' : 'Submitted for verification'}</h3>
                 <p className="mx-auto max-w-sm text-sm text-white/60">
                   {submission.info.free
-                    ? 'Our team checks your ad soon. Once approved, it replaces the current one for every visitor and the timer restarts at 00.'
-                    : 'We are verifying your bKash payment and reviewing the content. Once approved, your ad replaces the current one for every visitor and the timer restarts at 00.'}
+                    ? 'Our team checks your ad soon. Once approved, ' + afterApproval
+                    : 'We are verifying your bKash payment and reviewing the content. Once approved, ' + afterApproval}
                 </p>
                 <p className="font-mono text-ember-300">Reference {submission.info.reference_code}</p>
                 <ShareTracking id={submission.id} token={submission.token} reference={submission.info.reference_code} />

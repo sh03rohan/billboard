@@ -117,6 +117,18 @@ export interface PaymentInstructions {
   }
 }
 
+/** A random id for this browser, so one person's ads take turns as one person. */
+function deviceId(): string | undefined {
+  const KEY = 'kisumisu.device'
+  try {
+    let id = localStorage.getItem(KEY)
+    if (!id) localStorage.setItem(KEY, (id = crypto.randomUUID()))
+    return id
+  } catch {
+    return undefined
+  }
+}
+
 export function createSubmission(content: AdContentInput, media: MediaInput & { optimized?: boolean }, turnstileToken?: string | null, notifyEmail?: string | null) {
   return callFunction<CreatedSubmission>('submit-ad', {
     action: 'create',
@@ -124,6 +136,7 @@ export function createSubmission(content: AdContentInput, media: MediaInput & { 
     media,
     turnstile_token: turnstileToken ?? undefined,
     notify_email: notifyEmail ?? undefined,
+    device_id: deviceId(),
   })
 }
 
@@ -229,7 +242,7 @@ export function loadStoredSubmissions(): StoredSubmission[] {
 export function storeSubmission(s: StoredSubmission) {
   const list = loadStoredSubmissions().filter((x) => x.id !== s.id)
   list.unshift(s)
-  localStorage.setItem(STORE_KEY, JSON.stringify(list.slice(0, 10)))
+  localStorage.setItem(STORE_KEY, JSON.stringify(list.slice(0, 30)))
 }
 
 export function forgetSubmission(id: string) {

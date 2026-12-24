@@ -34,6 +34,8 @@ export interface Settings {
   submissions_open: boolean
   payments_enabled: boolean
   review_all_free: boolean
+  billboard_mode: 'single' | 'rotation'
+  rotation_max_per_person: number
 }
 
 export async function loadSettings(): Promise<Settings> {

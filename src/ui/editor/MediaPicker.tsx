@@ -172,7 +172,7 @@ export function MediaPicker({
           </span>
           <span className="text-sm font-bold text-white">{busy ? 'Reading file…' : 'Drop a file or click to upload'}</span>
           <span id="media-help" className="text-xs text-white/45">
-            JPG, PNG, WEBP up to {settings.max_image_mb} MB · MP4 or MOV video {settings.min_video_seconds}–{settings.max_video_seconds}s (optimised automatically) · wide 16:9 or wider looks best
+            JPG, PNG, WEBP up to {settings.max_image_mb} MB · MP4 or MOV video {settings.min_video_seconds}–{settings.max_video_seconds}s (optimised automatically) · wide 16:9 or wider looks best{settings.billboard_mode === 'rotation' && ` · ads take turns: images show for ${settings.rotation_image_seconds} s, videos for up to ${settings.rotation_video_seconds} s`}
           </span>
         </button>
       )}

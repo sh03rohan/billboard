@@ -1,6 +1,11 @@
 import type { CustomField } from '../../supabase/functions/_shared/adRules.ts'
 export type { CustomField }
 
+import type { Rotation } from './rotation'
+
+/** single: a new ad replaces the live one. rotation: live ads take turns. */
+export type BillboardMode = 'single' | 'rotation'
+
 export type MediaType = 'image' | 'video'
 
 /** What the billboard needs to render an advertisement. */
@@ -25,7 +30,11 @@ export interface LiveBillboard {
   updated_at: string
   version: number
   server_now: string
+  /** the ad on air when this was fetched */
   advertisement: BillboardAd | null
+  mode?: BillboardMode
+  /** the whole line, in rotation mode */
+  rotation?: Rotation | null
 }
 
 export interface PublicSettings {
@@ -46,6 +55,11 @@ export interface PublicSettings {
   stale_upload_hours?: number
   unpaid_days?: number
   file_retention_days?: number
+  billboard_mode?: BillboardMode
+  rotation_image_seconds?: number
+  rotation_video_seconds?: number
+  rotation_hours?: number
+  rotation_max_per_person?: number
 }
 
 export const DEFAULT_SETTINGS: PublicSettings = {
@@ -80,6 +94,12 @@ export interface SubmissionStatus {
   moderation_note: string | null
   created_at: string
   published_at: string | null
+  /** rotation: in line until this time */
+  until?: string | null
+  /** rotation is switched off for now; the ad keeps its remaining time */
+  paused?: boolean
+  /** it left because its time was over, not because it was replaced */
+  time_over?: boolean
   /** the owner's ad as shown on the billboard, while its files still exist */
   ad?: BillboardAd | null
   payment: null | {

@@ -83,6 +83,22 @@ function askedIds(): string[] {
   }
 }
 export const wasAsked = (id: string) => askedIds().includes(id)
+const LAST = 'kisumisu.feedback-last'
+/** Someone with several ads in rotation is asked about one of them a day. */
+export function askedToday(): boolean {
+  try {
+    return Date.now() - Number(localStorage.getItem(LAST) ?? 0) < 86_400_000
+  } catch {
+    return false
+  }
+}
+export function markAskedToday() {
+  try {
+    localStorage.setItem(LAST, String(Date.now()))
+  } catch {
+    /* storage blocked */
+  }
+}
 export function markAsked(id: string) {
   try {
     localStorage.setItem(KEY, JSON.stringify([id, ...askedIds().filter((x) => x !== id)].slice(0, 50)))

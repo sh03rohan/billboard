@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchSubmissionStatus, loadStoredSubmissions } from '../lib/api'
 import { BACKEND_CONFIGURED } from '../lib/env'
-import { claimFeedbackPrompt, markAsked, wasAsked, wasRecentlyPublished } from '../lib/feedback'
+import { askedToday, claimFeedbackPrompt, markAsked, markAskedToday, wasAsked, wasRecentlyPublished } from '../lib/feedback'
 
 export interface FeedbackSubject {
   id: string
@@ -15,11 +15,14 @@ const DELAY_MS = 10_000
 /**
  * Finds this visitor's newest published ad that has not been asked about yet.
  * Looks when the page opens, after a submission (`nonce`), and when one of
- * their ads appears on the live billboard (e.g. an admin just approved it).
+ * their ads appears among the live ones (e.g. an admin just approved it).
  */
-export function useMyPublishedAd(liveId: string | null, nonce: number): FeedbackSubject | null {
+export function useMyPublishedAd(liveIds: string[], nonce: number): FeedbackSubject | null {
   const [subject, setSubject] = useState<FeedbackSubject | null>(null)
-  const mine = liveId && loadStoredSubmissions().some((s) => s.id === liveId) ? liveId : null
+  const mine = useMemo(() => {
+    const own = new Set(loadStoredSubmissions().map((s) => s.id))
+    return liveIds.filter((id) => own.has(id)).join()
+  }, [liveIds])
   useEffect(() => {
     if (!BACKEND_CONFIGURED) return
     let stop = false
@@ -43,19 +46,20 @@ export function useMyPublishedAd(liveId: string | null, nonce: number): Feedback
 
 /**
  * Opens the feedback popup 10 seconds after `subject` is known to be live, or
- * as soon as nothing else is in the way (`blocked`). At most once per ad.
+ * as soon as nothing else is in the way (`blocked`). At most once per ad, and
+ * with `daily` (rotation mode, several ads per person) at most once a day.
  */
-export function useFeedbackPrompt(subject: FeedbackSubject | null, blocked: boolean) {
+export function useFeedbackPrompt(subject: FeedbackSubject | null, blocked: boolean, daily: boolean) {
   const [due, setDue] = useState<string | null>(null)
   const [open, setOpen] = useState<FeedbackSubject | null>(null)
   const claiming = useRef<string | null>(null)
   const id = subject?.id ?? null
 
   useEffect(() => {
-    if (!id || wasAsked(id)) return
+    if (!id || wasAsked(id) || (daily && askedToday())) return
     const t = setTimeout(() => setDue(id), DELAY_MS)
     return () => clearTimeout(t)
-  }, [id])
+  }, [id, daily])
 
   useEffect(() => {
     if (!subject || due !== subject.id || blocked || claiming.current === subject.id || wasAsked(subject.id)) return
@@ -63,7 +67,9 @@ export function useFeedbackPrompt(subject: FeedbackSubject | null, blocked: bool
     claimFeedbackPrompt(subject.id, subject.token)
       .then((first) => {
         markAsked(subject.id)
-        if (first) setOpen(subject)
+        if (!first) return
+        markAskedToday()
+        setOpen(subject)
       })
       // offline or a server error: stay quiet, the next visit tries again
       .catch(() => {})

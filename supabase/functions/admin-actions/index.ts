@@ -80,10 +80,9 @@ async function remove(jwt: string, adId: string, reason: string) {
 }
 
 async function reset(jwt: string, reason: string) {
-  const db = serviceClient()
-  const { data: live } = await db.from('advertisements').select('id').eq('status', 'published').maybeSingle()
   const { data, error } = await userClient(jwt).rpc('admin_emergency_reset', { p_reason: reason })
   if (error) throw new HttpError(409, error.message)
-  if (live?.id) await purgeLiveFiles(live.id)
+  // in rotation mode this can be the whole line
+  for (const id of (data?.removed ?? []) as string[]) await purgeLiveFiles(id)
   return data
 }

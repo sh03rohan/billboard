@@ -1,7 +1,7 @@
 import type { BillboardAd } from '../lib/types'
 
 /** Screen-reader rendition of what is on the billboard. */
-export function AccessibleBillboard({ ad, updatedAt }: { ad: BillboardAd | null; updatedAt: string | null }) {
+export function AccessibleBillboard({ ad, updatedAt, quiet = false }: { ad: BillboardAd | null; updatedAt: string | null; /** ads take turns every few seconds: readable, but not announced each time */ quiet?: boolean }) {
   return (
     <>
     {/* Keyboard route to the advertiser's website: hidden until focused, then
@@ -16,7 +16,7 @@ export function AccessibleBillboard({ ad, updatedAt }: { ad: BillboardAd | null;
         {ad.cta_text || 'Visit website'}: {ad.title} (opens the advertiser's website)
       </a>
     )}
-    <section className="sr-only" aria-live="polite" aria-label="Billboard content">
+    <section className="sr-only" aria-live={quiet ? 'off' : 'polite'} aria-label="Billboard content">
       {ad ? (
         <>
           <h2>{ad.title}</h2>

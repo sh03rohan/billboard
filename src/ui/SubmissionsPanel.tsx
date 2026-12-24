@@ -3,7 +3,8 @@ import { useDialogFocus } from '../hooks/useDialogFocus'
 import { ApiError, fetchSubmissionStatus, forgetSubmission, loadStoredSubmissions, type StoredSubmission } from '../lib/api'
 import type { SubmissionStatus } from '../lib/types'
 import { CloseIcon } from './icons'
-import { STATUS_LABELS as LABELS } from './statusLabels'
+import { NextTurn, useLine } from './NextTurn'
+import { statusLabel } from './statusLabels'
 import { ShareTracking } from './track/ShareTracking'
 
 
@@ -11,6 +12,7 @@ export default function SubmissionsPanel({ onClose, onResume }: { onClose: () =>
   const [items, setItems] = useState<StoredSubmission[]>(loadStoredSubmissions)
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef)
+  const line = useLine(items.length > 0)
   const [status, setStatus] = useState<Record<string, SubmissionStatus | { error: string }>>({})
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export default function SubmissionsPanel({ onClose, onResume }: { onClose: () =>
           {items.map((s) => {
             const st = status[s.id]
             const ok = st && !('error' in st) ? st : null
-            const label = ok ? LABELS[ok.status] : null
+            const label = ok ? statusLabel(ok) : null
             return (
               <li key={s.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -58,6 +60,8 @@ export default function SubmissionsPanel({ onClose, onResume }: { onClose: () =>
                     <span className="text-xs text-white/40">{st && 'error' in st ? st.error : 'Checking…'}</span>
                   )}
                 </div>
+                <NextTurn line={line} adId={s.id} className="mt-2" />
+                {ok?.paused && <p className="mt-2 text-xs text-white/55">Ads are not taking turns right now. Yours keeps its remaining time.</p>}
                 {ok?.payment && (
                   <p className="mt-2 text-xs text-white/55">
                     Payment {ok.payment.status}

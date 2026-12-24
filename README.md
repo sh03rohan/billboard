@@ -24,6 +24,7 @@ KisuMisu is a public digital billboard inside a cinematic 3D city. Visitors land
 | Realtime | Every visitor subscribes to `billboard_state` with `postgres_changes`. The app re-fetches after reconnecting, when the tab regains focus and when the network comes back, and polls every 60 s as a fallback. |
 | Admin (`/admin`) | Supabase Auth plus an `admin_users` allow-list. Pages: review queue with media preview, payments table (verify or reject), approve & publish, reject ad, history, remove content (also deletes the public files), live billboard view, emergency reset (requires typing `RESET`), upload limits and payment settings, and an activity log. |
 | Feedback & Message Wall | Ten seconds after an ad goes live, its submitter sees an optional feedback popup, once per ad (the database decides, so refreshes and other devices count). Feedback is stored in `ad_feedback` through token-checked RPCs. The public wall (`/wall`, and the Message Wall button) shows a rating, what the person liked and an optional name, only if they allowed it **and** an admin approved it in the Feedback tab. Suggestions are never public. |
+| Billboard mode | Admin → Settings → Billboard mode. **Single** (default): a new ad replaces the live one. **Rotation**: live ads take turns, person by person (a browser until login exists), each for 24 h; a new ad gets one of the next turns. The database stores the order (`rotation_state`) and every browser works out the current ad from the server clock, so all visitors see the same one. Switching to Single pauses the other ads and their time; switching back continues them. Turn lengths, hours in line and ads per person are settings; the limit is enforced in the database. |
 | Accessibility & performance | A screen-reader mirror of the billboard, support for `prefers-reduced-motion`, quality tiers (low/medium/high) chosen from the device and `?quality=`, automatic resolution scaling when the frame rate drops, a 2D billboard fallback when WebGL is missing, lazy-loaded editor, admin and 3D scene, and the 1 Hz timer runs outside React. |
 
 ---
@@ -109,6 +110,7 @@ Without these, the site still runs in **offline preview** mode: the city, the "T
 | `ALLOWED_ORIGINS` | recommended | Comma-separated CORS allow-list (default `*`) |
 | `IP_HASH_SALT` | recommended | Random string used to hash IPs for rate limiting |
 | `MAX_SUBMISSIONS_PER_HOUR` | no | Per-IP submission limit (default 6) |
+| `MAX_SUBMISSIONS_PER_HOUR_ROTATION` | no | The same limit while rotation is on (default 60) |
 | `BKASH_BASE_URL` | bKash API mode | `https://tokenized.sandbox.bka.sh/v1.2.0-beta` (sandbox) or `https://tokenized.pay.bka.sh/v1.2.0-beta` |
 | `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_APP_KEY`, `BKASH_APP_SECRET` | bKash API mode | Merchant credentials issued by bKash |
 

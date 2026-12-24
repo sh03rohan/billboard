@@ -6,9 +6,10 @@ import type { TimerSource } from './scene/Billboard3D'
 import { detectTier, prefersReducedMotion, qualitySettings, webglAvailable } from './scene/quality'
 import { wantsDhaka } from './dhaka/support'
 import { useFeedbackPrompt, useMyPublishedAd } from './hooks/useFeedbackPrompt'
+import { useOnAir } from './hooks/useOnAir'
 import { useLiveBillboard } from './hooks/useLiveBillboard'
 import { fetchPublicSettings, loadStoredSubmissions } from './lib/api'
-import { DEFAULT_SETTINGS, type PublicSettings } from './lib/types'
+import { DEFAULT_SETTINGS, type BillboardAd, type PublicSettings } from './lib/types'
 import { BACKEND_CONFIGURED } from './lib/env'
 import { Hud } from './ui/Hud'
 import { MainActions } from './ui/EditButton'
@@ -51,9 +52,11 @@ export function ViceboardApp() {
 
   const { live, status, connected } = useLiveBillboard()
   const [settings, setSettings] = useState<PublicSettings>(DEFAULT_SETTINGS)
+  // again when an admin switches the billboard mode
+  const mode = live?.mode
   useEffect(() => {
     fetchPublicSettings().then(setSettings)
-  }, [])
+  }, [mode])
 
   // Timer source is a ref so the 1 Hz timer never re-renders React.
   const timer = useRef<TimerSource>({ updatedAt: null, connected: false })
@@ -61,13 +64,6 @@ export function ViceboardApp() {
     timer.current.updatedAt = live?.updated_at ?? null
     timer.current.connected = connected
   }, [live?.updated_at, connected])
-
-  // Push live content into the billboard presenter.
-  useEffect(() => {
-    if (status === 'loading' || !presenter) return
-    const ad = live?.advertisement
-    presenter.setContent(ad ? adToContent(ad) : houseContent(settings.price_bdt, BACKEND_CONFIGURED && status !== 'error', settings.payments_enabled === false))
-  }, [live, status, presenter, settings.price_bdt, settings.payments_enabled])
 
   const [editorOpen, setEditorOpen] = useState(false)
   const [resumeId, setResumeId] = useState<string | null>(null)
@@ -80,10 +76,26 @@ export function ViceboardApp() {
   const [resetSignal, setResetSignal] = useState(0)
   const [interacted, setInteracted] = useState(false)
   const [sceneReady, setSceneReady] = useState(!hasWebGL)
-  const [visitChip, setVisitChip] = useState(false)
+  // the ad that was tapped: the billboard may move on while the link is shown
+  const [visitChip, setVisitChip] = useState<BillboardAd | null>(null)
   const [hasSubmissions, setHasSubmissions] = useState(() => loadStoredSubmissions().length > 0)
 
-  const ad = live?.advertisement ?? null
+  // the city stands still behind the editor and while it is filmed: so does the line
+  const { ad, turn, next } = useOnAir(live, editorOpen || !!share)
+
+  // Push live content into the billboard presenter.
+  useEffect(() => {
+    if (status === 'loading' || !presenter) return
+    if (ad) presenter.setContent(adToContent(ad), turn && { start: turn.start, seconds: (turn.end - turn.start) / 1000 })
+    else presenter.setContent(houseContent(settings.price_bdt, BACKEND_CONFIGURED && status !== 'error', settings.payments_enabled === false))
+  }, [ad, turn, status, presenter, settings.price_bdt, settings.payments_enabled])
+  // the next ad downloads while this one plays (only that one, to save data)
+  useEffect(() => {
+    if (!next || !presenter || editorOpen || share) return
+    const t = setTimeout(() => presenter.warm(adToContent(next.ad)), 1500)
+    return () => clearTimeout(t)
+  }, [next, presenter, editorOpen, share])
+
   const openEditor = useCallback(() => {
     setResumeId(null)
     setEditorDone(false)
@@ -103,20 +115,22 @@ export function ViceboardApp() {
   }, [arrival, sceneReady, navigate])
 
   const onScreenClick = useCallback(() => {
-    if (ad?.website_url) setVisitChip(true)
+    if (ad?.website_url) setVisitChip(ad)
     else if (!ad) openEditor()
   }, [ad, openEditor])
 
   useEffect(() => {
     if (!visitChip) return
-    const t = setTimeout(() => setVisitChip(false), 7000)
+    const t = setTimeout(() => setVisitChip(null), 7000)
     return () => clearTimeout(t)
   }, [visitChip])
 
-  const myAd = useMyPublishedAd(ad?.id ?? null, submitted)
+  const liveIds = useMemo(() => live?.rotation?.ads.map((a) => a.id) ?? (live?.advertisement ? [live.advertisement.id] : []), [live])
+  const myAd = useMyPublishedAd(liveIds, submitted)
   const { feedbackFor, closeFeedback } = useFeedbackPrompt(
     myAd,
     !sceneReady || !!share || submissionsOpen || wallOpen || (editorOpen && !editorDone),
+    mode === 'rotation',
   )
 
   const modalOpen = editorOpen || submissionsOpen || wallOpen || !!share
@@ -170,7 +184,7 @@ export function ViceboardApp() {
       {/* cinematic vignette (kept subtle so the scene stays the hero) */}
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(7,4,10,0.55)_100%)]" />
 
-      <AccessibleBillboard ad={ad} updatedAt={live?.updated_at ?? null} />
+      <AccessibleBillboard ad={ad} updatedAt={live?.updated_at ?? null} quiet={!!turn} />
 
       <Hud
         status={status}
@@ -185,20 +199,20 @@ export function ViceboardApp() {
         cityControls={dhaka}
       />
 
-      {visitChip && ad?.website_url && (
+      {visitChip?.website_url && (
         <div className="fixed bottom-24 left-1/2 z-30 -translate-x-1/2 animate-rise">
           <div className="glass flex items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5">
-            <span className="max-w-[46vw] truncate text-sm text-white/80">{ad.title}</span>
+            <span className="max-w-[46vw] truncate text-sm text-white/80">{visitChip.title}</span>
             <a
-              href={ad.website_url}
+              href={visitChip.website_url}
               target="_blank"
               rel="noopener noreferrer nofollow ugc"
               className="btn-primary !px-4 !py-2"
-              onClick={() => setVisitChip(false)}
+              onClick={() => setVisitChip(null)}
             >
-              Visit {displayDomain(ad.website_url)} <ExternalIcon width={14} height={14} />
+              Visit {displayDomain(visitChip.website_url)} <ExternalIcon width={14} height={14} />
             </a>
-            <button className="rounded-full p-2 text-white/60 hover:text-white" onClick={() => setVisitChip(false)} aria-label="Dismiss">
+            <button className="rounded-full p-2 text-white/60 hover:text-white" onClick={() => setVisitChip(null)} aria-label="Dismiss">
               <CloseIcon width={16} height={16} />
             </button>
           </div>

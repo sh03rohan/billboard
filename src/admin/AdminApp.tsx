@@ -3,6 +3,7 @@ import { CATEGORY_LABELS, FIELD_LABELS, type ScreenCategory } from '../../supaba
 import type { Session } from '@supabase/supabase-js'
 import { getSupabase } from '../lib/supabase'
 import { AdminDialogProvider, useAdminDialog } from './AdminDialog'
+import { isPaused, LinePanel, ModeSwitch } from './BillboardMode'
 import { FeedbackPanel } from './FeedbackPanel'
 import { BACKEND_CONFIGURED } from '../lib/env'
 import { formatElapsed, elapsedSince } from '../lib/time'
@@ -242,7 +243,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
             {queue.length === 0 && <Empty text="Nothing waiting for review." />}
             {queue.map((ad) => (
               <AdCard key={ad.id} ad={ad} payments={paymentsFor(ad.id)} emails={emailsFor(ad.id)} onRetryEmails={retry}>
-                <AdActions ad={ad} payments={paymentsFor(ad.id)} session={session} run={run} />
+                <AdActions ad={ad} payments={paymentsFor(ad.id)} session={session} run={run} rotation={live?.mode === 'rotation'} />
               </AdCard>
             ))}
           </section>
@@ -256,14 +257,14 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
           <section className="space-y-4">
             {history.length === 0 && <Empty text="No published advertisements yet." />}
             {history.map((ad) => (
-              <AdCard key={ad.id} ad={ad} payments={paymentsFor(ad.id)} emails={emailsFor(ad.id)} onRetryEmails={retry} compact>
+              <AdCard key={ad.id} ad={ad} payments={paymentsFor(ad.id)} emails={emailsFor(ad.id)} onRetryEmails={retry} compact paused={isPaused(ad, live)}>
                 {(ad.status === 'published' || ad.status === 'superseded') && (
                   <button
                     className="btn-ghost !py-1.5 text-xs !text-rose-300"
                     onClick={async () => {
                       const reason = await dialog.ask({
                         title: 'Remove this advertisement?',
-                        message: <>“{ad.title}” is taken down{ad.status === 'published' ? ' from the live billboard immediately and the timer restarts' : ''}. Its public files are deleted.</>,
+                        message: <>“{ad.title}” is taken down{ad.status === 'published' && !isPaused(ad, live) ? ' from the live billboard immediately' : ''}. Its public files are deleted.</>,
                         input: { label: 'Reason (shown to the submitter)', required: true, multiline: true },
                         confirmLabel: 'Remove',
                         danger: true,
@@ -282,7 +283,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
 
         {tab === 'feedback' && <FeedbackPanel items={feedback} run={run} />}
 
-        {tab === 'settings' && <SettingsPanel run={run} />}
+        {tab === 'settings' && <SettingsPanel run={run} live={live} ads={ads} />}
       </main>
     </div>
   )
@@ -375,6 +376,7 @@ function AdCard({
   onRetryEmails,
   children,
   compact,
+  paused = false,
 }: {
   ad: AdminAd
   payments: AdminPayment[]
@@ -382,13 +384,15 @@ function AdCard({
   onRetryEmails?: (adId: string) => void
   children?: React.ReactNode
   compact?: boolean
+  /** a rotation ad waiting for rotation to be switched on again */
+  paused?: boolean
 }) {
   return (
     <Card className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div>{!compact || ad.media_url ? <MediaPreview ad={ad} /> : null}</div>
       <div className="min-w-0 space-y-2 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusChip s={ad.status} />
+          <StatusChip s={paused ? 'paused' : ad.status} />
           <span className="font-mono text-xs text-white/50">{ad.reference_code}</span>
           {ad.free_submission && <span className="rounded-full bg-sky-400/15 px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-wider text-sky-300">Free</span>}
           {ad.review_reasons?.length > 0 && (
@@ -450,11 +454,13 @@ function AdActions({
   payments,
   session,
   run,
+  rotation,
 }: {
   ad: AdminAd
   payments: AdminPayment[]
   session: Session
   run: (label: string, fn: () => Promise<unknown>) => Promise<void>
+  rotation: boolean
 }) {
   const dialog = useAdminDialog()
   const pending = payments.find((p) => p.payment_status === 'pending')
@@ -507,7 +513,7 @@ function AdActions({
         onClick={async () => {
           const ok = await dialog.confirm({
             title: 'Publish to the billboard?',
-            message: <>“{ad.title}” replaces the live advertisement for every visitor right away, and the Last Updated timer restarts at 00.</>,
+            message: <>“{ad.title}” {rotation ? 'joins the line and gets one of the next turns' : 'replaces the live advertisement for every visitor right away'}, and the Last Updated timer restarts at 00.</>,
             confirmLabel: 'Publish now',
           })
           if (ok) void run('Published to the billboard', () => publishAd(session, ad.id))
@@ -646,7 +652,9 @@ function LivePanel({
         <p className="font-mono text-3xl font-bold text-ember-400">{formatElapsed(elapsedSince(live.updated_at, Date.now()))}</p>
         <p className="text-xs text-white/45">{new Date(live.updated_at).toLocaleString()} · state version {live.version}</p>
       </Card>
-      {ad ? (
+      {live.mode === 'rotation' ? (
+        <LinePanel live={live} session={session} run={run} />
+      ) : ad ? (
         <Card className="space-y-3">
           {ad.media_type === 'video' ? (
             <video src={ad.media_url ?? undefined} poster={ad.poster_url ?? undefined} muted autoPlay loop playsInline className="aspect-[3.2/1] w-full rounded-xl bg-black object-cover" />
@@ -676,13 +684,16 @@ function LivePanel({
       )}
       <Card className="border-rose-500/30">
         <h3 className="font-bold text-rose-200">Emergency reset</h3>
-        <p className="mt-1 text-sm text-white/55">Immediately takes the live advertisement down for every visitor and restarts the timer.</p>
+        <p className="mt-1 text-sm text-white/55">{live.mode === 'rotation' ? 'Immediately takes every ad in the line down' : 'Immediately takes the live advertisement down'} for every visitor and restarts the timer.</p>
         <button
           className="btn-ghost mt-3 !border-rose-400/40 !text-rose-300"
           onClick={async () => {
             const reason = await dialog.ask({
               title: 'Emergency billboard reset',
-              message: 'The live advertisement is taken down for every visitor immediately and its public files are deleted. The timer restarts.',
+              message:
+                live.mode === 'rotation'
+                  ? `All ${live.rotation?.ads.length ?? 0} ads in the line are taken down for every visitor immediately and their public files are deleted. They do not come back.`
+                  : 'The live advertisement is taken down for every visitor immediately and its public files are deleted. The timer restarts.',
               input: { label: 'Reason (for the audit log)', required: true },
               typeToConfirm: 'RESET',
               confirmLabel: 'Reset billboard',
@@ -698,7 +709,7 @@ function LivePanel({
   )
 }
 
-function SettingsPanel({ run }: { run: (label: string, fn: () => Promise<unknown>) => Promise<void> }) {
+function SettingsPanel({ run, live, ads }: { run: (label: string, fn: () => Promise<unknown>) => Promise<void>; live: LiveBillboard | null; ads: AdminAd[] }) {
   const [s, setS] = useState<PublicSettings | null>(null)
   useEffect(() => {
     void getSettings().then(setS)
@@ -714,6 +725,8 @@ function SettingsPanel({ run }: { run: (label: string, fn: () => Promise<unknown
     </div>
   )
   return (
+    <>
+    <ModeSwitch settings={s} live={live} ads={ads} run={run} onChanged={(n) => setS({ ...s, billboard_mode: n.billboard_mode })} />
     <Card>
       <form
         className="grid gap-4 sm:grid-cols-2"
@@ -784,6 +797,11 @@ function SettingsPanel({ run }: { run: (label: string, fn: () => Promise<unknown
         {num('max_video_seconds', 'Max video duration', 1, 's')}
         {num('max_video_kbps', 'Max video bitrate (checked on the server)', 100, 'kbit/s')}
         {num('default_info_seconds', 'Default info screen duration', 1, 's')}
+        <p className="pt-2 text-xs font-extrabold uppercase tracking-[0.18em] text-white/45 sm:col-span-2">Rotation (used while rotation mode is on)</p>
+        {num('rotation_image_seconds', 'One turn of an image (6–30)', 1, 's')}
+        {num('rotation_video_seconds', 'One turn of a video, at most (6–60)', 1, 's')}
+        {num('rotation_hours', 'New ads stay in line for', 1, 'hours')}
+        {num('rotation_max_per_person', 'Ads one person can have at a time', 1, 'ads')}
         <p className="pt-2 text-xs font-extrabold uppercase tracking-[0.18em] text-white/45 sm:col-span-2">Automatic cleanup (runs hourly)</p>
         {num('stale_upload_hours', 'Delete unfinished uploads after', 1, 'hours')}
         {num('unpaid_days', 'Delete unpaid submissions after', 1, 'days')}
@@ -794,6 +812,7 @@ function SettingsPanel({ run }: { run: (label: string, fn: () => Promise<unknown
       </form>
       <p className="mt-4 text-xs text-white/40">Price is fixed at ৳20 by a database constraint.</p>
     </Card>
+    </>
   )
 }
 

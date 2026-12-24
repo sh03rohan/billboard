@@ -37,7 +37,9 @@ export function useLiveBillboard() {
       try {
         const l = await fetchLiveBillboard()
         if (!alive) return
-        const key = `${l.version}|${l.updated_at}|${l.advertisement?.id ?? ''}|${l.advertisement?.media_url ?? ''}`
+        // in rotation the ad on air changes by the clock, which is not news: the line is
+        const what = l.rotation ? `${l.rotation.started_at}|${l.rotation.ads.map((a) => a.id).join()}` : `${l.advertisement?.id ?? ''}|${l.advertisement?.media_url ?? ''}`
+        const key = `${l.version}|${l.updated_at}|${l.mode ?? ''}|${what}`
         if (key !== lastKey.current) {
           lastKey.current = key
           setLive(l)

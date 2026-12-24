@@ -3,6 +3,7 @@ import gsap from 'gsap'
 import { OVERLAY_H, OVERLAY_W, SCREEN_ASPECT, type BillboardContent } from './constants'
 import { OverlayPainter, emptyAnim, type OverlayAnim } from './overlayPainter'
 import { createLedUniforms, type LedUniforms } from './ledMaterial'
+import { serverNow } from '../lib/time'
 import { ensureFontsFor, fontsReady } from '../lib/fonts'
 
 export type Phase = 'empty' | 'loading' | 'video' | 'reveal' | 'hold' | 'outro' | 'still'
@@ -17,6 +18,14 @@ interface LoadedMedia {
   poster?: { image: HTMLImageElement; texture: THREE.Texture; aspect: number }
 }
 
+/** One turn in rotation mode: the ad is on from `start` (server clock, ms) for `seconds`. */
+export interface PresenterTurn {
+  start: number
+  seconds: number
+}
+/** how long the information takes to appear and be read at the end (or start) of a turn */
+const TURN_INFO_S = 5
+
 /** Fraction of the video after which the information reveal begins. */
 export const REVEAL_AT = 0.87
 
@@ -29,6 +38,20 @@ export function loadImage(url: string): Promise<HTMLImageElement> {
     img.onerror = () => reject(new Error(`image failed: ${url}`))
     img.src = url
   })
+}
+
+function makeVideo(url: string): HTMLVideoElement {
+  const video = document.createElement('video')
+  video.crossOrigin = 'anonymous'
+  video.muted = true
+  video.defaultMuted = true
+  video.playsInline = true
+  video.setAttribute('playsinline', '')
+  video.setAttribute('webkit-playsinline', '')
+  video.preload = 'auto'
+  video.loop = false
+  video.src = url
+  return video
 }
 
 export function imageTexture(img: HTMLImageElement): THREE.Texture {
@@ -67,6 +90,9 @@ export class BillboardPresenter {
   private clock = 0
   private disposed = false
   private revealStarted = false
+  private turn: PresenterTurn | null = null
+  /** the next ad's media, already downloading */
+  private warmed: { key: string; video: HTMLVideoElement | null; images: Promise<unknown>[] } | null = null
   private unlockHandler: (() => void) | null = null
   private listeners = new Set<() => void>()
 
@@ -120,10 +146,13 @@ export class BillboardPresenter {
   // ---------------------------------------------------------------------------
   // Content
   // ---------------------------------------------------------------------------
-  setContent(next: BillboardContent | null) {
+  /** `turn`: play it once within this turn, instead of repeating until something else comes. */
+  setContent(next: BillboardContent | null, turn: PresenterTurn | null = null) {
     if (this.disposed) return
     if (next === null && this.content === null) return
-    if (next?.key === this.content?.key && next?.key !== undefined) {
+    const sameTurn = turn?.start === this.turn?.start
+    this.turn = turn
+    if (sameTurn && next?.key === this.content?.key && next?.key !== undefined) {
       // same media, maybe edited text (editor live preview)
       if (next && this.content && JSON.stringify(next) !== JSON.stringify(this.content)) {
         this.content = next
@@ -148,6 +177,29 @@ export class BillboardPresenter {
     } else {
       void this.apply(next, token)
     }
+  }
+
+  /** Starts downloading what comes next, so the change is instant. */
+  warm(next: BillboardContent) {
+    if (this.disposed || !next.media || next.key === this.content?.key || next.key === this.warmed?.key) return
+    this.dropWarmed()
+    const m = next.media
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+    const still = m.type === 'image' ? m.url : m.posterUrl
+    let video: HTMLVideoElement | null = null
+    if (m.type === 'video' && !saveData) {
+      video = makeVideo(m.url)
+      video.load()
+    }
+    this.warmed = { key: next.key, video, images: still ? [loadImage(still).catch(() => {})] : [] }
+  }
+
+  private dropWarmed() {
+    const v = this.warmed?.video
+    this.warmed = null
+    if (!v) return
+    v.removeAttribute('src')
+    v.load()
   }
 
   /** Restarts the presentation of the current content from the beginning. */
@@ -268,16 +320,9 @@ export class BillboardPresenter {
       }
     }
 
-    const video = document.createElement('video')
-    video.crossOrigin = 'anonymous'
-    video.muted = true
-    video.defaultMuted = true
-    video.playsInline = true
-    video.setAttribute('playsinline', '')
-    video.setAttribute('webkit-playsinline', '')
-    video.preload = 'auto'
-    video.loop = false
-    video.src = m.url
+    const ready = this.warmed?.key === next.key && this.warmed.video && !this.warmed.video.error ? this.warmed.video : null
+    if (ready) this.warmed = null
+    const video = ready ?? makeVideo(m.url)
 
     const texture = new THREE.VideoTexture(video)
     texture.colorSpace = THREE.SRGBColorSpace
@@ -302,7 +347,8 @@ export class BillboardPresenter {
       }
       video.addEventListener('loadeddata', ok)
       video.addEventListener('error', fail)
-      video.load()
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) ok()
+      else if (!ready) video.load()
     }).catch((err) => {
       if (token !== this.loadToken) return
       // Video failed: fall back to the poster image presentation.
@@ -319,9 +365,14 @@ export class BillboardPresenter {
     this.media.aspect = video.videoWidth / Math.max(1, video.videoHeight)
     this.showMedia(texture, this.media.aspect)
     this.fadeSwitchIn()
-    video.addEventListener('ended', this.onVideoEnded)
     video.addEventListener('error', this.onVideoError)
     this.startedAt = this.clock
+    if (this.turn) {
+      this.startTurn(video)
+      this.emit()
+      return
+    }
+    video.addEventListener('ended', this.onVideoEnded)
     if (next.info_position === 'before') {
       // Text first: hold the first frame behind the information screen, then play.
       texture.needsUpdate = true
@@ -369,6 +420,48 @@ export class BillboardPresenter {
     )
     this.timeline = tl
     this.emit()
+  }
+
+  /**
+   * One turn in rotation mode: the media, then the information until the next
+   * ad comes on (or the information first, for "text first" videos). Someone who
+   * arrives in the middle joins at that point.
+   */
+  private startTurn(video: HTMLVideoElement | null = null) {
+    this.stopCycle()
+    this.revealStarted = true // the end-of-video reveal of the normal cycle stays off
+    this.startedAt = this.clock
+    const seconds = this.turn!.seconds
+    const elapsed = Math.max(0, (serverNow() - this.turn!.start) / 1000)
+    const infoFirst = !!video && this.content?.info_position === 'before'
+    const videoFrom = infoFirst ? elapsed - TURN_INFO_S : elapsed
+    if (video && videoFrom > 1 && videoFrom < video.duration) video.currentTime = videoFrom
+    this.phase = video ? 'video' : 'still'
+    const tl = gsap.timeline()
+    if (infoFirst && elapsed < TURN_INFO_S - 2) {
+      this.phase = 'reveal'
+      this.buildReveal(tl, 1)
+      const out = TURN_INFO_S - elapsed
+      tl.call(() => {
+        this.phase = 'video'
+        this.play(video!)
+      }, undefined, out)
+      // whatever is still appearing at that moment has to make way
+      const leave = gsap.timeline()
+      this.buildOutro(leave, 0)
+      tl.add(leave, Math.max(out, tl.duration()))
+    } else {
+      if (video) this.play(video)
+      if (!infoFirst) {
+        const reveal = gsap.timeline()
+        reveal.call(() => {
+          this.phase = 'reveal'
+        }, undefined, 0)
+        this.buildReveal(reveal, this.uniforms.uHasMedia.value ? 1 : 0.3)
+        tl.add(reveal, Math.max(0, seconds - TURN_INFO_S - elapsed))
+      }
+    }
+    this.timeline = tl
   }
 
   private play(video: HTMLVideoElement) {
@@ -490,6 +583,7 @@ export class BillboardPresenter {
 
   /** Image / house cycle: clean media → reveal → hold → outro → repeat. */
   private startStillCycle(cleanSeconds: number) {
+    if (this.turn) return this.startTurn()
     this.stopCycle()
     this.phase = 'still'
     this.startedAt = this.clock
@@ -666,6 +760,7 @@ export class BillboardPresenter {
       window.removeEventListener('keydown', this.unlockHandler)
     }
     this.releaseMedia()
+    this.dropWarmed()
     this.overlayTexture.dispose()
     this.listeners.clear()
   }

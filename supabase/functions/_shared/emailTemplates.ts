@@ -14,6 +14,8 @@ export interface EmailData {
   transactionId?: string | null
   /** submitted while ads were free (no payment step) */
   free?: boolean
+  /** the ad takes turns with others (rotation mode) */
+  rotation?: boolean
 }
 
 export interface RenderedEmail {
@@ -92,8 +94,8 @@ function copy(d: EmailData): Copy {
     case 'published':
       return {
         subject: `Your ad is LIVE ${d.reference} · আপনার বিজ্ঞাপন এখন লাইভ`,
-        bn: [`অভিনন্দন! আপনার বিজ্ঞাপন ${t} এখন KisuMisu বিলবোর্ডে চলছে। নতুন কেউ বিজ্ঞাপন দেওয়া পর্যন্ত এটি চলবে।`],
-        en: [`Congratulations! Your ad ${t} is now live on the KisuMisu billboard. It stays up until someone else takes the spot.`],
+        bn: [`অভিনন্দন! আপনার বিজ্ঞাপন ${t} এখন KisuMisu বিলবোর্ডে চলছে। ${d.rotation ? 'অন্য বিজ্ঞাপনের সাথে পালা করে এটি দেখানো হবে।' : 'নতুন কেউ বিজ্ঞাপন দেওয়া পর্যন্ত এটি চলবে।'}`],
+        en: [`Congratulations! Your ad ${t} is now live on the KisuMisu billboard. ${d.rotation ? 'It takes turns with the other ads.' : 'It stays up until someone else takes the spot.'}`],
         button: { label: 'See it live · লাইভ দেখুন', url: d.siteUrl },
       }
     case 'rejected':
@@ -111,8 +113,8 @@ function copy(d: EmailData): Copy {
     case 'superseded':
       return {
         subject: `Your billboard moment has ended ${d.reference} · আপনার সময় শেষ`,
-        bn: [`নতুন একটি বিজ্ঞাপন বিলবোর্ডে এসেছে, তাই আপনার বিজ্ঞাপন ${t} এখন আর দেখানো হচ্ছে না। KisuMisu ব্যবহারের জন্য ধন্যবাদ! যেকোনো সময় নতুন বিজ্ঞাপন দিতে পারেন।`],
-        en: [`A newer ad has taken the billboard, so ${t} is no longer showing. Thanks for using KisuMisu! Want the spot back? Put up a new ad any time.`],
+        bn: [`${d.rotation ? 'বিলবোর্ডে আপনার সময় শেষ হয়েছে, তাই' : 'নতুন একটি বিজ্ঞাপন বিলবোর্ডে এসেছে, তাই'} আপনার বিজ্ঞাপন ${t} এখন আর দেখানো হচ্ছে না। KisuMisu ব্যবহারের জন্য ধন্যবাদ! যেকোনো সময় নতুন বিজ্ঞাপন দিতে পারেন।`],
+        en: [`${d.rotation ? 'Its time on the billboard is over, so' : 'A newer ad has taken the billboard, so'} ${t} is no longer showing. Thanks for using KisuMisu! Want the spot back? Put up a new ad any time.`],
         button: { label: 'Open KisuMisu', url: d.siteUrl },
       }
   }

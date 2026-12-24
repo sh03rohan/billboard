@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { getSupabase } from '../lib/supabase'
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/env'
 import type { Rating } from '../lib/feedback'
-import type { AdStatus, CustomField, LiveBillboard, PublicSettings } from '../lib/types'
+import type { BillboardMode, AdStatus, CustomField, LiveBillboard, PublicSettings } from '../lib/types'
 
 export interface AdminAd {
   id: string
@@ -31,6 +31,10 @@ export interface AdminAd {
   published_at: string | null
   created_at: string
   files_purged_at: string | null
+  /** rotation: in line until */
+  slot_expires_at: string | null
+  /** time left while rotation is switched off */
+  slot_remaining: string | null
   media_codec: string | null
   media_kbps: number | null
   media_optimized: boolean
@@ -64,7 +68,7 @@ export interface AuditEntry {
 
 // Explicit column list: the token/IP hashes are not readable by admins either.
 const AD_COLUMNS =
-  'id,title,description,media_type,media_url,poster_url,submission_media_path,submission_poster_path,media_mime,media_bytes,media_duration_s,media_width,media_height,custom_fields,cta_text,website_url,contact_info,info_display_seconds,info_position,status,reference_code,moderation_note,moderated_at,published_at,created_at,files_purged_at,media_codec,media_kbps,media_optimized,free_submission,review_reasons'
+  'id,title,description,media_type,media_url,poster_url,submission_media_path,submission_poster_path,media_mime,media_bytes,media_duration_s,media_width,media_height,custom_fields,cta_text,website_url,contact_info,info_display_seconds,info_position,status,reference_code,moderation_note,moderated_at,published_at,created_at,files_purged_at,media_codec,media_kbps,media_optimized,free_submission,review_reasons,slot_expires_at,slot_remaining'
 
 function sb() {
   const c = getSupabase()
@@ -138,6 +142,11 @@ export async function getSettings(): Promise<PublicSettings> {
 
 export async function saveSettings(p: Partial<PublicSettings>): Promise<PublicSettings> {
   return check(await sb().rpc('admin_update_settings', { p })) as PublicSettings
+}
+
+/** Its own call: the database moves the ads along with the switch. */
+export async function setBillboardMode(mode: BillboardMode): Promise<PublicSettings> {
+  return check(await sb().rpc('admin_set_billboard_mode', { p_mode: mode })) as PublicSettings
 }
 
 export async function reviewPayment(id: string, approve: boolean, note: string) {
