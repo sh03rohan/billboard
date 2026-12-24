@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useCallback, useEffect, useState } from 'react'
 import { CATEGORY_LABELS, FIELD_LABELS, type ScreenCategory } from '../../supabase/functions/_shared/contentRules.ts'
 import type { Session } from '@supabase/supabase-js'
@@ -33,7 +34,8 @@ import {
   type EmailStatusRow,
 } from './adminApi'
 
-type Tab = 'queue' | 'payments' | 'live' | 'history' | 'feedback' | 'settings'
+const TAB_KEYS = ['queue', 'payments', 'live', 'history', 'feedback', 'settings'] as const
+type Tab = (typeof TAB_KEYS)[number]
 
 export default function AdminApp() {
   const sb = getSupabase()
@@ -142,7 +144,10 @@ function Login() {
 // ---------------------------------------------------------------------------
 function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
   const dialog = useAdminDialog()
-  const [tab, setTab] = useState<Tab>('queue')
+  // every tab has its own address: /admin, /admin/live, /admin/settings…
+  const navigate = useNavigate()
+  const slug = useLocation().pathname.split('/')[2] as Tab | undefined
+  const tab: Tab = slug && TAB_KEYS.includes(slug) ? slug : 'queue'
   const [ads, setAds] = useState<AdminAd[]>([])
   const [emails, setEmails] = useState<EmailStatusRow[]>([])
   const [payments, setPayments] = useState<AdminPayment[]>([])
@@ -217,7 +222,8 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
             {tabs.map((t) => (
               <button
                 key={t.key}
-                onClick={() => setTab(t.key)}
+                aria-current={tab === t.key ? 'page' : undefined}
+                onClick={() => void navigate(t.key === 'queue' ? '/admin' : `/admin/${t.key}`)}
                 className={`rounded-full px-3.5 py-1.5 text-sm font-bold transition ${tab === t.key ? 'bg-ember-400 text-black' : 'text-white/65 hover:bg-white/8 hover:text-white'}`}
               >
                 {t.label}

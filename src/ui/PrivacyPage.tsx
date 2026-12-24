@@ -54,7 +54,7 @@ export default function PrivacyPage() {
         </Part>
 
         <Part title="In your browser">
-          <p>Your browser remembers your own ads with their private tracking links, the random number mentioned above, whether we already asked you for feedback, and your sign-in. Clearing the site’s data removes all of it.</p>
+          <p>Your browser remembers the ad you are making until you send or close it, your own ads with their private tracking links, the random number mentioned above, whether we already asked you for feedback, and your sign-in. Clearing the site’s data removes all of it.</p>
         </Part>
 
         <Part title="Who helps us run the site">

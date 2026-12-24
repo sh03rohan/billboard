@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePresenter } from '../../hooks/usePresenter'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import type { BillboardContent } from '../../billboard/constants'
@@ -30,7 +30,8 @@ import { ShareTracking } from '../track/ShareTracking'
 import { HumanCheck, TURNSTILE_SITE_KEY } from './HumanCheck'
 import { ReviewNotice } from './ReviewNotice'
 import type { TurnstileInstance } from '@marsidev/react-turnstile'
-import { releaseMedia, type ProbedMedia } from './mediaProbe'
+import { clearDraft, loadDraft, loadDraftFile, saveDraftFile, saveDraftForm } from './draft'
+import { probeMedia, releaseMedia, type ProbedMedia } from './mediaProbe'
 
 /**
  * The optional "Email me updates" field. Hidden until a sending domain is
@@ -61,13 +62,18 @@ function Counter({ value, max }: { value: string; max: number }) {
 export default function EditorPanel({
   settings,
   resumeId,
-  onClose,
+  onClose: closePanel,
   onSubmitted,
+  onUploading,
+  onOutcome,
 }: {
   settings: PublicSettings
   resumeId: string | null
   onClose: () => void
   onSubmitted: (published: boolean) => void
+  onUploading: (busy: boolean) => void
+  /** sent: from now on the address leads to this ad */
+  onOutcome: (id: string) => void
 }) {
   const reducedMotion = useMemo(prefersReducedMotion, [])
   const canUse3D = useMemo(webglAvailable, [])
@@ -77,7 +83,8 @@ export default function EditorPanel({
   const openedAt = useMemo(() => new Date().toISOString(), [])
   const timer = useRef<TimerSource>({ updatedAt: openedAt, connected: true })
 
-  const [form, setForm] = useState<FormState>({
+  const [draft] = useState(() => (resumeId ? null : loadDraft<FormState>()))
+  const [form, setForm] = useState<FormState>(() => ({
     title: '',
     description: '',
     fields: [newField()],
@@ -87,7 +94,8 @@ export default function EditorPanel({
     infoSeconds: settings.default_info_seconds,
     infoPosition: 'after',
     notifyEmail: '',
-  })
+    ...(draft && { ...draft.form, fields: draft.form.fields.map((f) => newField(f.label, f.value)) }),
+  }))
   const [media, setMedia] = useState<ProbedMedia | null>(null)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [step, setStep] = useState<Step>(resumeId ? 'resuming' : 'compose')
@@ -105,6 +113,7 @@ export default function EditorPanel({
     setStep(info.status === 'published' ? 'live' : info.status === 'pending_review' ? 'submitted' : 'payment')
     if (info.review) setReviewNotice(info.review)
   }
+  const sentId = useRef<string | null>(null)
   const abort = useRef<AbortController | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const turnstileRef = useRef<TurnstileInstance>(null)
@@ -118,6 +127,49 @@ export default function EditorPanel({
   const mediaRef = useRef(media)
   mediaRef.current = media
   useEffect(() => () => releaseMedia(mediaRef.current), [])
+
+  // ---- a refresh or the back button keeps the ad being made ------------------
+  const composing = step === 'compose' || step === 'uploading'
+  useEffect(() => {
+    if (composing) saveDraftForm(form)
+  }, [form, composing])
+  const pickMedia = useCallback((m: ProbedMedia | null) => {
+    releaseMedia(mediaRef.current)
+    setMedia(m)
+    saveDraftFile(m)
+  }, [])
+  const [restoring, setRestoring] = useState(!!draft?.file)
+  useEffect(() => {
+    if (!draft?.file) return
+    let gone = false
+    void loadDraftFile(draft.id)
+      .then(async (d) => (d ? { ...(await probeMedia(d.file)), optimizedFrom: d.optimizedFrom } : null))
+      .then((m) => {
+        if (gone || mediaRef.current) releaseMedia(m) // already gone, or something else was picked
+        else setMedia(m)
+      })
+      .catch((e) => console.warn('[kisumisu] could not restore the draft file', e))
+      .finally(() => !gone && setRestoring(false))
+    return () => {
+      gone = true
+    }
+  }, [draft])
+  /** Closing is a decision: the draft goes. Back and refresh keep it. */
+  const onClose = useCallback(() => {
+    clearDraft()
+    closePanel()
+  }, [closePanel])
+  const uploading = step === 'uploading'
+  useEffect(() => {
+    onUploading(uploading)
+    if (!uploading) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      onUploading(false)
+    }
+  }, [uploading, onUploading])
 
   // ---- live preview --------------------------------------------------------
   const content: BillboardContent = useMemo(
@@ -145,7 +197,7 @@ export default function EditorPanel({
 
   // ---- resume a saved submission -------------------------------------------
   useEffect(() => {
-    if (!resumeId) return
+    if (!resumeId || resumeId === sentId.current) return // just sent from here: already on screen
     const saved = loadStoredSubmissions().find((s) => s.id === resumeId)
     if (!saved) {
       setStep('compose')
@@ -260,6 +312,9 @@ export default function EditorPanel({
       })
       onSubmitted(info.status === 'published')
       showOutcome(created.advertisement_id, created.submission_token, info)
+      clearDraft()
+      sentId.current = created.advertisement_id
+      onOutcome(created.advertisement_id)
     } catch (e) {
       setHumanToken(null)
       turnstileRef.current?.reset()
@@ -357,7 +412,8 @@ export default function EditorPanel({
                     {errors.title && <p className="mt-1 text-xs text-rose-300">{errors.title}</p>}
                   </div>
 
-                  <MediaPicker media={media} onChange={(m) => { releaseMedia(media); setMedia(m) }} settings={settings} error={errors.media} />
+                  <MediaPicker media={media} onChange={pickMedia} settings={settings} error={errors.media} />
+                  {restoring && <p role="status" className="!mt-2 text-xs text-white/55">Bringing back your image or video…</p>}
 
                   <div>
                     <div className="flex items-center justify-between">

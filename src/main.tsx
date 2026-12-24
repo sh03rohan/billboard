@@ -1,6 +1,7 @@
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import type { CityState } from './hooks/useCityView'
 import './index.css'
 import './lib/fonts'
 import { inject } from '@vercel/analytics'
@@ -27,31 +28,32 @@ const WallPage = lazyRetry(() => import('./ui/feedback/WallPage'))
 const PrivacyPage = lazyRetry(() => import('./ui/PrivacyPage'))
 const failed = (what: string) => <div className="grid h-full place-items-center p-4"><LoadFailed what={what} /></div>
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<ViceboardApp />} />
-        <Route
-          path="/admin/*"
-          element={
-            <LoadBoundary fallback={failed('The admin dashboard')}>
-              <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading admin…</div>}>
-                <AdminApp />
-              </Suspense>
-            </LoadBoundary>
-          }
-        />
-        <Route
-          path="/track/:id"
-          element={
-            <LoadBoundary fallback={failed('This page')}>
-              <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading…</div>}>
-                <TrackPage />
-              </Suspense>
-            </LoadBoundary>
-          }
-        />
+function Pages() {
+  // opened from the city, the wall lies over it and the 3D scene stays loaded
+  const overCity = !!(useLocation().state as CityState | null)?.city
+  return (
+    <Routes>
+      <Route
+        path="/admin/*"
+        element={
+          <LoadBoundary fallback={failed('The admin dashboard')}>
+            <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading admin…</div>}>
+              <AdminApp />
+            </Suspense>
+          </LoadBoundary>
+        }
+      />
+      <Route
+        path="/track/:id"
+        element={
+          <LoadBoundary fallback={failed('This page')}>
+            <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading…</div>}>
+              <TrackPage />
+            </Suspense>
+          </LoadBoundary>
+        }
+      />
+      {!overCity && (
         <Route
           path="/wall"
           element={
@@ -62,18 +64,26 @@ createRoot(document.getElementById('root')!).render(
             </LoadBoundary>
           }
         />
-        <Route
-          path="/privacy"
-          element={
-            <LoadBoundary fallback={failed('This page')}>
-              <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading…</div>}>
-                <PrivacyPage />
-              </Suspense>
-            </LoadBoundary>
-          }
-        />
-        <Route path="*" element={<ViceboardApp />} />
-      </Routes>
+      )}
+      <Route
+        path="/privacy"
+        element={
+          <LoadBoundary fallback={failed('This page')}>
+            <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading…</div>}>
+              <PrivacyPage />
+            </Suspense>
+          </LoadBoundary>
+        }
+      />
+      <Route path="*" element={<ViceboardApp />} />
+    </Routes>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <Pages />
     </BrowserRouter>
   </StrictMode>,
 )

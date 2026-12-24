@@ -7,6 +7,7 @@ import { detectTier, prefersReducedMotion, qualitySettings, webglAvailable } fro
 import { wantsDhaka } from './dhaka/support'
 import { useFeedbackPrompt, useMyPublishedAd } from './hooks/useFeedbackPrompt'
 import { useAccount } from './lib/account'
+import { useCityView } from './hooks/useCityView'
 import { useOnAir } from './hooks/useOnAir'
 import { useLiveBillboard } from './hooks/useLiveBillboard'
 import { fetchPublicSettings, loadStoredSubmissions } from './lib/api'
@@ -53,10 +54,14 @@ export function ViceboardApp() {
 
   const { live, status, connected } = useLiveBillboard()
   const [settings, setSettings] = useState<PublicSettings>(DEFAULT_SETTINGS)
+  const [settingsReady, setSettingsReady] = useState(false)
   // again when an admin switches the billboard mode
   const mode = live?.mode
   useEffect(() => {
-    fetchPublicSettings().then(setSettings)
+    fetchPublicSettings().then((s) => {
+      setSettings(s)
+      setSettingsReady(true)
+    })
   }, [mode])
 
   // Timer source is a ref so the 1 Hz timer never re-renders React.
@@ -66,10 +71,15 @@ export function ViceboardApp() {
     timer.current.connected = connected
   }, [live?.updated_at, connected])
 
-  const [editorOpen, setEditorOpen] = useState(false)
-  const [resumeId, setResumeId] = useState<string | null>(null)
-  const [submissionsOpen, setSubmissionsOpen] = useState(false)
-  const [wallOpen, setWallOpen] = useState(false)
+  const { view, ad: resumeId, open, close } = useCityView()
+  // the back button must not throw away an upload that is under way
+  const [uploading, setUploading] = useState(false)
+  useEffect(() => {
+    if (uploading && view !== 'create') open('create')
+  }, [uploading, view, open])
+  const editorOpen = view === 'create' || uploading
+  const submissionsOpen = view === 'submissions' && !uploading
+  const wallOpen = view === 'wall' && !uploading
   // the open editor only shows its "live!" screen (nothing left to type or pay)
   const [editorDone, setEditorDone] = useState(false)
   const [submitted, setSubmitted] = useState(0)
@@ -99,10 +109,9 @@ export function ViceboardApp() {
   }, [next, presenter, editorOpen, share])
 
   const openEditor = useCallback(() => {
-    setResumeId(null)
     setEditorDone(false)
-    setEditorOpen(true)
-  }, [])
+    open('create')
+  }, [open])
 
   const closeShare = useCallback(() => setShare(null), [])
 
@@ -195,8 +204,8 @@ export function ViceboardApp() {
         onRecenter={() => setResetSignal((n) => n + 1)}
         // with accounts, a new phone or computer has no ads of its own yet
         hasSubmissions={hasSubmissions || !!account || !!settings.login_required}
-        onOpenSubmissions={() => setSubmissionsOpen(true)}
-        onOpenWall={() => setWallOpen(true)}
+        onOpenSubmissions={() => open('submissions')}
+        onOpenWall={() => open('wall')}
         hidden={modalOpen}
         webgl={hasWebGL}
         cityControls={dhaka}
@@ -227,7 +236,7 @@ export function ViceboardApp() {
       <PaymentReturnBanner
         onTrack={() => {
           setHasSubmissions(true)
-          setSubmissionsOpen(true)
+          open('submissions')
         }}
       />
 
@@ -235,14 +244,17 @@ export function ViceboardApp() {
 
       <LoadBoundary fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/75 p-4"><LoadFailed what="The editor" /></div>}>
       <Suspense fallback={null}>
-        {editorOpen && (
+        {/* opened by a refresh or a link, it waits for the real settings */}
+        {editorOpen && settingsReady && (
           <EditorPanel
             settings={settings}
             resumeId={resumeId}
             onClose={() => {
-              setEditorOpen(false)
+              close()
               setHasSubmissions(loadStoredSubmissions().length > 0)
             }}
+            onUploading={setUploading}
+            onOutcome={(id) => open('create', id)}
             onSubmitted={(published) => {
               setHasSubmissions(true)
               setEditorDone(published)
@@ -255,14 +267,12 @@ export function ViceboardApp() {
           <SubmissionsPanel
             googleClientId={settings.login_required ? (settings.google_client_id ?? null) : null}
             onClose={() => {
-              setSubmissionsOpen(false)
+              close()
               setHasSubmissions(loadStoredSubmissions().length > 0)
             }}
             onResume={(id) => {
-              setSubmissionsOpen(false)
-              setResumeId(id)
               setEditorDone(false)
-              setEditorOpen(true)
+              open('create', id)
             }}
           />
         )}
@@ -272,7 +282,7 @@ export function ViceboardApp() {
       {/* extras: if one of these can't load, nothing else is affected */}
       <LoadBoundary fallback={null}>
         <Suspense fallback={null}>
-          {wallOpen && <WallPanel onClose={() => setWallOpen(false)} />}
+          {wallOpen && <WallPanel onClose={close} />}
           {feedbackFor && (
             <FeedbackPopup
               key={feedbackFor.id}
@@ -284,8 +294,7 @@ export function ViceboardApp() {
                   className="btn-ghost"
                   onClick={() => {
                     closeFeedback()
-                    setEditorOpen(false)
-                    setWallOpen(true)
+                    open('wall')
                   }}
                 >
                   See the Message Wall
