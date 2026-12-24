@@ -83,7 +83,8 @@ export function SignInDialog({ clientId, reason, onDone, onClose }: { clientId: 
         )}
       </div>
       <p className="mt-4 text-xs text-white/50">
-        We keep your name, email and Google picture link only to know which ads are yours. They are never shown on the billboard, and we cannot see your password.
+        We keep your name, email and Google picture link only to know which ads are yours. They are never shown on the billboard, and we cannot see your password.{' '}
+        <a href="/privacy" target="_blank" className="underline hover:text-white">Privacy policy</a>
       </p>
     </ModalDialog>
   )

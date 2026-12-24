@@ -24,6 +24,7 @@ if (import.meta.env.PROD) {
 const AdminApp = lazyRetry(() => import('./admin/AdminApp'))
 const TrackPage = lazyRetry(() => import('./ui/track/TrackPage'))
 const WallPage = lazyRetry(() => import('./ui/feedback/WallPage'))
+const PrivacyPage = lazyRetry(() => import('./ui/PrivacyPage'))
 const failed = (what: string) => <div className="grid h-full place-items-center p-4"><LoadFailed what={what} /></div>
 
 createRoot(document.getElementById('root')!).render(
@@ -57,6 +58,16 @@ createRoot(document.getElementById('root')!).render(
             <LoadBoundary fallback={failed('The message wall')}>
               <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading…</div>}>
                 <WallPage />
+              </Suspense>
+            </LoadBoundary>
+          }
+        />
+        <Route
+          path="/privacy"
+          element={
+            <LoadBoundary fallback={failed('This page')}>
+              <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Loading…</div>}>
+                <PrivacyPage />
               </Suspense>
             </LoadBoundary>
           }
